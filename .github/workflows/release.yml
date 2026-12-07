@@ -1,0 +1,327 @@
+name: Build, Sign & Release (Windows)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      create_release:
+        description: 'Publish to GitHub Releases (and COS if configured)'
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Windows Installer
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      label: ${{ steps.meta.outputs.label }}
+      app_name: ${{ steps.meta.outputs.app_name }}
+      setup_filename: ${{ steps.meta.outputs.setup_filename }}
+      checksum_filename: ${{ steps.meta.outputs.checksum_filename }}
+      artifact_id: ${{ steps.upload_unsigned.outputs.artifact-id }}
+      exe_artifact_id: ${{ steps.upload_unsigned_exe.outputs.artifact-id }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Verify authoritative claim template integrity
+        run: python -B -X utf8 scripts/check_claim_template_authority.py
+
+      - name: Prepare and SHA-256 verify offline RapidOCR models
+        run: python -B -X utf8 packaging/prepare_ci_models.py
+
+      - name: Read application version metadata
+        id: meta
+        shell: pwsh
+        run: |
+          $version = (python -B -c "from app.version import APP_VERSION; print(APP_VERSION)").Trim()
+          $label = (python -B -c "from app.version import APP_VERSION_LABEL; print(APP_VERSION_LABEL)").Trim()
+          $appName = (python -B -X utf8 -c "from app.version import APP_NAME; print(APP_NAME)").Trim()
+          $setup = "${appName}_V${version}_Setup.exe"
+          $checksum = "${appName}_V${version}_SHA256.txt"
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "label=$label" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "app_name=$appName" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "setup_filename=$setup" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "checksum_filename=$checksum" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Building $setup ($label)"
+
+      - name: Build desktop application with PyInstaller
+        run: python -m PyInstaller --noconfirm --clean --workpath build/windows --distpath dist/windows packaging/travel_assistant.spec
+
+      - name: Run headless bundle verification
+        run: python -B -X utf8 packaging/ci_smoke_check.py
+
+      - name: Upload unsigned inner application exe for SignPath
+        id: upload_unsigned_exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-app-exe
+          path: dist/windows/差一点/差一点.exe
+          retention-days: 7
+
+      - name: Upload PyInstaller bundle for signed installer rebuild
+        uses: actions/upload-artifact@v4
+        with:
+          name: pyinstaller-bundle
+          path: dist/windows/差一点
+          retention-days: 7
+
+      - name: Build Inno Setup installer
+        shell: pwsh
+        env:
+          APP_NAME: ${{ steps.meta.outputs.app_name }}
+          APP_VERSION: ${{ steps.meta.outputs.version }}
+          APP_LABEL: ${{ steps.meta.outputs.label }}
+        run: |
+          $iscc = @(
+            'C:\Program Files (x86)\Inno Setup 6\ISCC.exe',
+            'C:\Program Files\Inno Setup 6\ISCC.exe'
+          ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+
+          if (-not $iscc) {
+            choco install innosetup --no-progress -y
+            $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          }
+
+          New-Item -ItemType Directory -Path release -Force | Out-Null
+          $ver = $env:APP_VERSION
+          $lbl = $env:APP_LABEL
+          $src = (Resolve-Path 'dist\windows\差一点').Path
+          $out = (Resolve-Path 'release').Path
+
+          & $iscc "/DAppName=$env:APP_NAME" "/DAppVersion=V$ver" "/DAppDisplayVersion=$lbl" "/DAppVersionNumeric=$ver.0" `
+            "/DSourceDir=$src" "/DOutputDir=$out" "packaging\travel_assistant.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup build failed with exit code $LASTEXITCODE" }
+
+      - name: Upload unsigned installer artifact for SignPath
+        id: upload_unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-installer
+          path: release/${{ steps.meta.outputs.setup_filename }}
+          retention-days: 14
+
+  sign-and-release:
+    name: Code Sign & Publish Release
+    needs: build
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release == true)
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Detect configured secrets (SignPath & Tencent COS)
+        id: cfg
+        shell: pwsh
+        env:
+          SP_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SP_ORG: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          SP_PROJ: ${{ secrets.SIGNPATH_PROJECT_SLUG }}
+          SP_SIGN_INNER: ${{ vars.SIGNPATH_SIGN_INNER_EXE }}
+          COS_ID: ${{ secrets.COS_SECRET_ID }}
+          COS_KEY: ${{ secrets.COS_SECRET_KEY }}
+          COS_BUCKET: ${{ secrets.COS_BUCKET }}
+          COS_REGION: ${{ secrets.COS_REGION }}
+        run: |
+          $sp = [bool]($env:SP_TOKEN -and $env:SP_ORG -and $env:SP_PROJ)
+          $cos = [bool]($env:COS_ID -and $env:COS_KEY -and $env:COS_BUCKET -and $env:COS_REGION)
+          $signInner = if ($env:SP_SIGN_INNER -eq 'false') { 'false' } else { 'true' }
+          "signpath_enabled=$($sp.ToString().ToLower())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "sign_inner_exe=$signInner" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "cos_enabled=$($cos.ToString().ToLower())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "SignPath enabled: $sp (inner exe signing: $signInner) | Tencent COS sync enabled: $cos"
+
+      - name: Submit inner app executable to SignPath Foundation
+        id: signpath_exe
+        if: steps.cfg.outputs.signpath_enabled == 'true' && steps.cfg.outputs.sign_inner_exe == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ secrets.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_EXE_POLICY_SLUG || vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ needs.build.outputs.exe_artifact_id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 1800
+          output-artifact-directory: ./signed-exe
+
+      - name: Download PyInstaller bundle to embed signed inner exe
+        if: steps.cfg.outputs.signpath_enabled == 'true' && steps.cfg.outputs.sign_inner_exe == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: pyinstaller-bundle
+          path: ./bundle/差一点
+
+      - name: Rebuild Inno Setup installer with signed inner exe
+        if: steps.cfg.outputs.signpath_enabled == 'true' && steps.cfg.outputs.sign_inner_exe == 'true'
+        shell: pwsh
+        env:
+          APP_NAME: ${{ needs.build.outputs.app_name }}
+          APP_VERSION: ${{ needs.build.outputs.version }}
+          APP_LABEL: ${{ needs.build.outputs.label }}
+        run: |
+          $signedExe = Get-ChildItem -Path ./signed-exe -Filter '*.exe' -Recurse | Select-Object -First 1
+          if (-not $signedExe) { throw "Signed inner exe missing in ./signed-exe" }
+          $targetExe = Join-Path (Resolve-Path './bundle/差一点').Path '差一点.exe'
+          Copy-Item -LiteralPath $signedExe.FullName -Destination $targetExe -Force
+          $innerSig = Get-AuthenticodeSignature -LiteralPath $targetExe
+          if ($innerSig.Status -ne 'Valid') { throw "Inner exe signature is not Valid: $($innerSig.Status)" }
+
+          $iscc = @(
+            'C:\Program Files (x86)\Inno Setup 6\ISCC.exe',
+            'C:\Program Files\Inno Setup 6\ISCC.exe'
+          ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup --no-progress -y
+            $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          }
+
+          New-Item -ItemType Directory -Path ./rebuilt-release -Force | Out-Null
+          $ver = $env:APP_VERSION
+          $lbl = $env:APP_LABEL
+          $src = (Resolve-Path './bundle/差一点').Path
+          $out = (Resolve-Path './rebuilt-release').Path
+          & $iscc "/DAppName=$env:APP_NAME" "/DAppVersion=V$ver" "/DAppDisplayVersion=$lbl" "/DAppVersionNumeric=$ver.0" `
+            "/DSourceDir=$src" "/DOutputDir=$out" "packaging\travel_assistant.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup rebuild failed with exit code $LASTEXITCODE" }
+
+      - name: Upload rebuilt installer for outer SignPath signing
+        id: upload_rebuilt
+        if: steps.cfg.outputs.signpath_enabled == 'true' && steps.cfg.outputs.sign_inner_exe == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: rebuilt-installer
+          path: rebuilt-release/${{ needs.build.outputs.setup_filename }}
+          retention-days: 7
+
+      - name: Submit outer installer to SignPath Foundation (with signed inner exe)
+        id: signpath_outer_rebuilt
+        if: steps.cfg.outputs.signpath_enabled == 'true' && steps.cfg.outputs.sign_inner_exe == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ secrets.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ steps.upload_rebuilt.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 1800
+          output-artifact-directory: ./final-release
+
+      - name: Submit installer to SignPath Foundation for code signing
+        id: signpath
+        if: steps.cfg.outputs.signpath_enabled == 'true' && steps.cfg.outputs.sign_inner_exe != 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ secrets.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ needs.build.outputs.artifact_id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 1800
+          output-artifact-directory: ./final-release
+
+      - name: Use unsigned build when SignPath secrets are not yet configured
+        if: steps.cfg.outputs.signpath_enabled != 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: unsigned-installer
+          path: ./final-release
+
+      - name: Verify final file and compute SHA-256 checksum
+        id: checksum
+        shell: pwsh
+        env:
+          SETUP_FILENAME: ${{ needs.build.outputs.setup_filename }}
+          CHECKSUM_FILENAME: ${{ needs.build.outputs.checksum_filename }}
+        run: |
+          $setupName = $env:SETUP_FILENAME
+          $exe = Get-ChildItem -Path ./final-release -Filter *.exe -Recurse | Select-Object -First 1
+          if (-not $exe) { throw "No .exe installer found in ./final-release" }
+
+          $finalExe = Join-Path (Resolve-Path ./final-release).Path $setupName
+          if ($exe.FullName -ne $finalExe) {
+            Move-Item -LiteralPath $exe.FullName -Destination $finalExe -Force
+          }
+
+          $sig = Get-AuthenticodeSignature -LiteralPath $finalExe
+          $isSigned = ($sig.Status -eq 'Valid')
+          Write-Host "Authenticode Status: $($sig.Status)"
+          if ($sig.SignerCertificate) {
+            Write-Host "Signer: $($sig.SignerCertificate.Subject)"
+          }
+
+          $hash = (Get-FileHash -LiteralPath $finalExe -Algorithm SHA256).Hash
+          $shaFile = Join-Path (Resolve-Path ./final-release).Path $env:CHECKSUM_FILENAME
+          Set-Content -LiteralPath $shaFile -Value "$hash  $setupName" -Encoding utf8
+
+          "sha256=$hash" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "is_signed=$($isSigned.ToString().ToLower())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v{0}', needs.build.outputs.version) }}
+          name: ${{ needs.build.outputs.app_name }} V${{ needs.build.outputs.version }}
+          prerelease: ${{ steps.checksum.outputs.is_signed != 'true' }}
+          body: |
+            ## ${{ needs.build.outputs.app_name }} V${{ needs.build.outputs.version }}（Windows 64 位桌面安装包）
+
+            - **安装包**：`${{ needs.build.outputs.setup_filename }}`
+            - **SHA-256**：`${{ steps.checksum.outputs.sha256 }}`
+            - **运行环境**：Windows 10 / 11 64 位，需 Microsoft Edge WebView2 Runtime 与桌面版 Microsoft Excel（WPS 暂未完成全流程验证）
+            - **安全与隐私**：报销业务本机离线运行，无票据上传与遥测；仅在启动或点击「检查更新」时通过 HTTPS 查询签名版本清单（详见 `PRIVACY.md`）
+
+            ---
+            Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+          files: |
+            final-release/${{ needs.build.outputs.setup_filename }}
+            final-release/${{ needs.build.outputs.checksum_filename }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Python for Tencent COS sync
+        if: steps.checksum.outputs.is_signed == 'true' && steps.cfg.outputs.cos_enabled == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Sync signed installer to Tencent COS
+        if: steps.checksum.outputs.is_signed == 'true' && steps.cfg.outputs.cos_enabled == 'true'
+        shell: pwsh
+        env:
+          COS_SECRET_ID: ${{ secrets.COS_SECRET_ID }}
+          COS_SECRET_KEY: ${{ secrets.COS_SECRET_KEY }}
+          COS_REGION: ${{ secrets.COS_REGION }}
+          COS_BUCKET: ${{ secrets.COS_BUCKET }}
+          COS_PREFIX: ${{ vars.COS_PREFIX || 'releases/chayidian' }}
+          APP_VERSION: ${{ needs.build.outputs.version }}
+          SETUP_FILE: ${{ needs.build.outputs.setup_filename }}
+          RELEASE_DIR: final-release
+        run: |
+          pip install --quiet cos-python-sdk-v5
+          python -B -X utf8 packaging/upload_cos.py

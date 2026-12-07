@@ -1,0 +1,97 @@
+{
+  "mapping_version": 4,
+  "source_template": "../templates/travel_claim_final_render_master.xlsx",
+  "template": "../templates/travel_claim_final_render_master.xlsx",
+  "sheet": "Sheet1",
+  "used_range": "A1:BC20",
+  "print": {
+    "area": "A1:BC20",
+    "paper": "A4",
+    "orientation": "landscape",
+    "fit_to_pages_wide": 1,
+    "fit_to_pages_tall": 1
+  },
+  "template_repairs": {},
+  "line_item_rows": [9, 10, 11, 12, 13, 14],
+  "header": {
+    "department_project": {"range": "H2:W2", "write_cell": "H2"},
+    "reimbursement_year": {"range": "X2:Z2", "write_cell": "X2"},
+    "reimbursement_month": {"range": "AB2:AC2", "write_cell": "AB2"},
+    "reimbursement_day": {"range": "AE2:AF2", "write_cell": "AE2"},
+    "number": {"range": "AU2:AZ2", "policy": "always_blank"},
+    "travellers": {"range": "E4:N6", "write_cell": "E4"},
+    "travel_reason": {"range": "S4:AI6", "write_cell": "S4"},
+    "travel_period": {
+      "start_year": {"range": "AO4:AP4", "write_cell": "AO4"},
+      "start_month": {"range": "AR4:AS4", "write_cell": "AR4"},
+      "start_day": {"range": "AU4:AV4", "write_cell": "AU4"},
+      "end_year": {"range": "AO6:AP6", "write_cell": "AO6"},
+      "end_month": {"range": "AR6:AS6", "write_cell": "AR6"},
+      "end_day": {"range": "AU6:AV6", "write_cell": "AU6"},
+      "total_days": {"cell": "AY5"}
+    },
+    "receipt_count": {
+      "cell": "BA9",
+      "policy": "always_blank",
+      "blank_text": "( )",
+      "unit_cell": "BA10",
+      "unit_text": "张"
+    }
+  },
+  "line_item": {
+    "departure_month": "B{row}",
+    "departure_day": "C{row}",
+    "departure_place": "D{row}:G{row}",
+    "arrival_month": "H{row}",
+    "arrival_day": "I{row}",
+    "arrival_place": "J{row}:M{row}",
+    "person_count": "N{row}",
+    "vehicle": "O{row}:R{row}",
+    "traffic_amount": "S{row}:V{row}",
+    "allowance_days": "W{row}",
+    "allowance_standard": "X{row}:AA{row}",
+    "allowance_amount": "AB{row}:AE{row}",
+    "lodging_amount": "AF{row}:AI{row}",
+    "local_transport_amount": "AJ{row}:AM{row}",
+    "other_expense_1_label": "AN8:AQ8",
+    "other_expense_1": "AN{row}:AQ{row}",
+    "other_expense_2_label": "AR8:AU8",
+    "other_expense_2": "AR{row}:AU{row}",
+    "subtotal": "AV{row}:AZ{row}"
+  },
+  "totals": {
+    "traffic": "S15:V15",
+    "allowance_standard": {"range": "X15:AA15", "policy": "keep_dash"},
+    "allowance": "AB15:AE15",
+    "lodging": "AF15:AI15",
+    "local_transport": "AJ15:AM15",
+    "other_expense_1": "AN15:AQ15",
+    "other_expense_2": "AR15:AU15",
+    "reimbursement_total": "AV15:AZ15"
+  },
+  "amount_section": {
+    "uppercase_digit_order": ["千万", "百万", "十万", "万", "千", "百", "十", "元", "角", "分"],
+    "uppercase_digit_cells": ["H16", "J16", "L16", "N16", "P16", "R16", "T16", "V16", "X16", "Z16"],
+    "uppercase_digit_ranges": ["H16:H17", "J16:J17", "L16:L17", "N16:N17", "P16:P17", "R16:R17", "T16:T17", "V16:V17", "X16:X17", "Z16:Z17"],
+    "amount_section_spacer": "AB16:AE17",
+    "numeric_amount": {"range": "AF16:AM17", "write_cell": "AF16"},
+    "cash_advance": {"range": "AS16:AZ16", "write_cell": "AS16"},
+    "refund_or_additional_payment": {"range": "AS17:AZ17", "write_cell": "AS17"}
+  },
+  "manual_signature_ranges": {
+    "approved_by": "B18:M18",
+    "branch_leader": "N18:Z18",
+    "financial_officer": "AA18:AM18",
+    "department_head": "AN18:AZ18",
+    "finance_check": "B19:M20",
+    "cashier": "N19:Z20",
+    "transactor": "AA19:AM20",
+    "received_by": "AN19:AZ20"
+  },
+  "preserve_template_text": [
+    "编号",
+    "附单据数",
+    "全A4差旅费报销单（横板）",
+    "所有签字区标签"
+  ]
+}

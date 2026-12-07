@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>差1点（Chayidian）官方下载与安全校验页 — Windows 本地差旅报销材料整理工具</title>
+  <style>
+    :root {
+      --bg: #f5f7fa;
+      --card: #ffffff;
+      --text: #1a2433;
+      --muted: #556275;
+      --border: #dde3ec;
+      --primary: #175cd3;
+      --primary-hover: #1249ab;
+      --success-bg: #ecfdf3;
+      --success-border: #abefc6;
+      --success-text: #067647;
+      --warn-bg: #fffaeb;
+      --warn-border: #fedf89;
+      --warn-text: #93370d;
+      --code-bg: #0f172a;
+      --code-text: #e2e8f0;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+    .container {
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 28px 18px 56px;
+    }
+    .wechat-banner {
+      display: none;
+      background: var(--warn-bg);
+      border: 1.5px solid var(--warn-border);
+      color: var(--warn-text);
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin-bottom: 20px;
+      box-shadow: 0 4px 14px rgba(147, 55, 13, 0.06);
+    }
+    .wechat-banner.active { display: block; }
+    .wechat-banner strong { display: block; font-size: 16px; margin-bottom: 6px; }
+    .hero {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px 28px 24px;
+      box-shadow: 0 6px 24px rgba(16, 24, 40, 0.04);
+    }
+    .badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: #eff4ff;
+      color: var(--primary);
+      border: 1px solid #d1e0ff;
+    }
+    .badge.green {
+      background: var(--success-bg);
+      color: var(--success-text);
+      border-color: var(--success-border);
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 28px;
+      letter-spacing: -0.01em;
+    }
+    .subtitle {
+      margin: 0 0 20px;
+      color: var(--muted);
+      font-size: 15.5px;
+    }
+    .cta-box {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 14px;
+      padding: 18px 20px;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      margin-bottom: 18px;
+    }
+    .btn-download {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--primary);
+      color: #fff;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 16px;
+      padding: 12px 24px;
+      border-radius: 10px;
+      border: none;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    .btn-download:hover { background: var(--primary-hover); }
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: #fff;
+      color: var(--text);
+      text-decoration: none;
+      font-weight: 500;
+      font-size: 14px;
+      padding: 9px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      cursor: pointer;
+    }
+    .btn-secondary:hover { background: #f1f5f9; }
+    .meta-text {
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+    .notice-box {
+      background: #fffcf5;
+      border-left: 4px solid #f79009;
+      padding: 12px 16px;
+      border-radius: 6px;
+      font-size: 14px;
+      color: #475467;
+    }
+    .notice-box strong { color: var(--text); }
+    .section {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px 28px;
+      margin-top: 18px;
+    }
+    .section h2 {
+      margin: 0 0 14px;
+      font-size: 18px;
+    }
+    .hash-block {
+      background: var(--code-bg);
+      color: var(--code-text);
+      padding: 14px 16px;
+      border-radius: 10px;
+      font-family: Consolas, "Liberation Mono", Menlo, monospace;
+      font-size: 13px;
+      word-break: break-all;
+      margin: 10px 0 12px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 14px;
+    }
+    .trust-item {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      background: #fcfcfd;
+    }
+    .trust-item strong {
+      display: block;
+      margin-bottom: 4px;
+      font-size: 14.5px;
+    }
+    .trust-item p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+    .footer {
+      margin-top: 26px;
+      text-align: center;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .toast {
+      display: inline-block;
+      margin-left: 8px;
+      font-size: 13px;
+      color: var(--success-text);
+      font-weight: 600;
+    }
+    @media (max-width: 600px) {
+      .hero, .section { padding: 20px 18px; }
+      h1 { font-size: 24px; }
+      .btn-download { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div id="wechat-tip" class="wechat-banner" role="region" aria-label="电脑端下载提示">
+      <strong>温馨提示：本软件为 Windows 电脑桌面工具</strong>
+      检测到您正在手机或微信内置浏览器中浏览。请点击右上角 <b>「···」转发至「文件传输助手」</b>，或点击下方按钮复制本页网址，在办公/个人 Windows 电脑浏览器中打开即可一键下载。
+      <div style="margin-top: 10px;">
+        <button type="button" class="btn-secondary" id="copy-url-btn">复制本页下载网址</button>
+        <span id="url-toast" class="toast" hidden>已复制！请发往电脑端打开</span>
+      </div>
+    </div>
+
+    <main class="hero">
+      <div class="badge-row">
+        <span class="badge green">✓ 100% 本地解析票据 · 断网可用</span>
+        <span class="badge">Apache-2.0 开源可审计</span>
+        <span class="badge">免管理员权限安装</span>
+        <span class="badge">永久免费 · 零广告</span>
+      </div>
+      <h1>差1点 <span id="ver-label" style="font-weight:500;font-size:20px;color:#475467;">V__APP_VERSION__</span></h1>
+      <p class="subtitle">出差回来，只需一点 —— 面向国内纸质报销流程的本地差旅票据整理、核对与打印合订工具</p>
+
+      <div class="cta-box">
+        <a id="download-link" class="btn-download" href="__DOWNLOAD_URL__">下载 Windows 安装包（约 135 MB）</a>
+        <div class="meta-text">
+          <div>文件名：<code id="file-name">__DISPLAY_FILENAME__</code></div>
+          <div>适用系统：Windows 10 / 11（64 位）· 内置全部离线 OCR 识别模型</div>
+        </div>
+      </div>
+
+      <div class="notice-box">
+        <strong>安装前必读（运行环境与边界说明）：</strong><br>
+        1. <b>必需组件</b>：Windows 10/11 64位 + Microsoft Edge WebView2 Runtime + <b>桌面版 Microsoft Excel</b>（当前用户权限即可安装，无需管理员权限；<b>WPS、网页版 Office 及免 Office 环境暂未完成全流程验证</b>）。<br>
+        2. <b>能力边界</b>：输出内置通用格式的可编辑 Excel 报销单 + 带目录书签的整洁排版合并 PDF，保留人工核对确认环节，不承诺自动套用各单位专属定制表样（单位自有审批单可作为辅助材料附入整包末尾）。
+      </div>
+    </main>
+
+    <section class="section">
+      <h2>文件完整性与安全验证（SHA-256）</h2>
+      <p style="margin:0 0 8px;font-size:14px;color:var(--muted);">
+        正式发布版均经开源 CI 透明构建并附正规数字签名。您可在下载后核对下方 SHA-256 哈希值，确保安装包未经任何第三方篡改：
+      </p>
+      <div class="hash-block" id="sha256-box">__SHA256__</div>
+      <div>
+        <button type="button" class="btn-secondary" id="copy-hash-btn">复制 SHA-256 校验值</button>
+        <button type="button" class="btn-secondary" id="copy-ps-btn">复制 PowerShell 一键校验命令</button>
+        <span id="hash-toast" class="toast" hidden>已复制到剪贴板</span>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>为什么办公电脑可以放心使用「差1点」？</h2>
+      <div class="grid">
+        <div class="trust-item">
+          <strong>1. 票据与填报数据不出本机</strong>
+          <p>PDF/OFD 结构化提取与纸质凭证 RapidOCR 模型全部打包在本地（这正是安装包约 135MB 的原因），拔掉网线照常完成报销整理。</p>
+        </div>
+        <div class="trust-item">
+          <strong>2. 零遥测、零云端大模型幻觉</strong>
+          <p>桌面界面启用严格 CSP 策略（<code>connect-src 'none'</code>），不调云端大模型猜数字，缺项高亮由本人核对确认，财务审核更省心。</p>
+        </div>
+        <div class="trust-item">
+          <strong>3. 透明可审计的网络与签名机制</strong>
+          <p>源代码按 Apache-2.0 协议完整公开；仅在启动或点击「检查更新」时通过 HTTPS 只读查询 Ed25519 签名版本清单，绝不上传任何用户文件。</p>
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <div>开发者：RiverLiu @ Firenze Crane Studio（网络安全等级测评师 / 数据安全评估师）</div>
+      <div style="margin-top:4px;">联系与反馈邮箱：fcstudio2019@163.com · 永久免费开源工具</div>
+    </footer>
+  </div>
+
+  <script>
+    var RELEASE_CONFIG = {
+      version: "__APP_VERSION__",
+      displayFilename: "__DISPLAY_FILENAME__",
+      downloadUrl: "__DOWNLOAD_URL__",
+      sha256: "__SHA256__"
+    };
+
+    (function init() {
+      document.getElementById("ver-label").textContent = "V" + RELEASE_CONFIG.version;
+      document.getElementById("file-name").textContent = RELEASE_CONFIG.displayFilename;
+      document.getElementById("download-link").href = RELEASE_CONFIG.downloadUrl;
+      document.getElementById("sha256-box").textContent = RELEASE_CONFIG.sha256;
+
+      var ua = navigator.userAgent || "";
+      var isWeChatOrMobile = /MicroMessenger|Android|iPhone|iPad|Mobile/i.test(ua);
+      if (isWeChatOrMobile) {
+        document.getElementById("wechat-tip").classList.add("active");
+      }
+
+      function copyText(text, toastId) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () { showToast(toastId); });
+        } else {
+          var ta = document.createElement("textarea");
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          document.body.removeChild(ta);
+          showToast(toastId);
+        }
+      }
+
+      function showToast(id) {
+        var el = document.getElementById(id);
+        el.hidden = false;
+        setTimeout(function () { el.hidden = true; }, 2600);
+      }
+
+      document.getElementById("copy-url-btn").addEventListener("click", function () {
+        copyText(window.location.href, "url-toast");
+      });
+      document.getElementById("copy-hash-btn").addEventListener("click", function () {
+        copyText(RELEASE_CONFIG.sha256, "hash-toast");
+      });
+      document.getElementById("copy-ps-btn").addEventListener("click", function () {
+        var cmd = 'Get-FileHash -Algorithm SHA256 ".\\' + RELEASE_CONFIG.displayFilename + '"';
+        copyText(cmd, "hash-toast");
+      });
+    })();
+  </script>
+</body>
+</html>

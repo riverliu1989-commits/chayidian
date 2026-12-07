@@ -1,0 +1,26 @@
+# Build & packaging outputs
+build/
+dist/
+release/
+diagnostics/
+*.spec.bak
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# Local IDE / OS noise
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+
+# Local-only private security gate rules
+.security_gate_local.txt

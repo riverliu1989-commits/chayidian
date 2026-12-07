@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-__NONCE__'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>__APP_NAME__</title>
+<style>/*__STYLE__*/</style>
+</head>
+<body>
+<div class="app-window">
+  <div class="resize-edge top" data-resize="top"></div><div class="resize-edge bottom" data-resize="bottom"></div><div class="resize-edge left" data-resize="left"></div><div class="resize-edge right" data-resize="right"></div>
+  <div class="resize-edge corner top-left" data-resize="top-left"></div><div class="resize-edge corner top-right" data-resize="top-right"></div><div class="resize-edge corner bottom-left" data-resize="bottom-left"></div><div class="resize-edge corner bottom-right" data-resize="bottom-right"></div>
+  <header class="titlebar">
+    <div class="title-drag pywebview-drag-region"><img id="app-icon" src="__APP_ICON__" width="24" height="24" alt=""><strong>__APP_NAME__</strong><span class="slogan">出差回来，只需一点</span><span id="version">__APP_VERSION__</span></div>
+    <div class="window-actions"><button data-command="minimize" aria-label="最小化">−</button><button data-command="maximize" aria-label="最大化或还原">□</button><button data-command="close" aria-label="关闭">×</button></div>
+  </header>
+  <div class="workspace">
+    <aside class="sidebar">
+      <div class="nav-caption">本次报销</div>
+      <nav id="steps" aria-label="报销步骤"></nav>
+      <div class="sidebar-actions">
+        <button class="restart" data-action="restart"><span class="plus">＋</span>重新填报</button>
+        <div class="draft-actions" role="group" aria-label="草稿">
+          <button type="button" data-action="save-draft" disabled>保存草稿</button>
+          <button type="button" data-action="resume-draft" disabled>继续草稿</button>
+        </div>
+      </div>
+      <div class="sidebar-support">
+        <button type="button" data-action="check-update"><span id="update-icon"></span>检查更新</button>
+        <button type="button" data-action="contact" aria-haspopup="dialog"><span id="contact-icon"></span>联系我们</button>
+      </div>
+      <div class="side-bottom"><div class="studio-identity" aria-label="RiverLiu@FirenzeCraneStudio"><img class="studio-logo" src="__STUDIO_LOGO__" alt="工作室 Logo"><div class="studio-wordmark"><span>RiverLiu</span><strong>@FirenzeCraneStudio</strong></div></div></div>
+    </aside>
+    <main id="main"><div id="page" tabindex="-1"></div><footer id="footer"></footer></main>
+  </div>
+</div>
+<div id="upload-example" role="tooltip" hidden>
+  <img data-example-image="transport_ticket" src="__EXAMPLE_TRANSPORT__" alt="12306 铁路电子客票、航空电子客票行程单和机票全电发票" hidden>
+  <img data-example-image="lodging_invoice" src="__EXAMPLE_LODGING__" alt="住宿增值税电子发票" hidden>
+  <img data-example-image="payment_record" src="__EXAMPLE_PAYMENT__" alt="手机银行交易详情、支付平台交易详情及纸质刷卡小票。优先上传手机银行截图。尽量避免使用纸质小票照片，识别不全时请手动补填。" hidden>
+</div>
+<div id="modal-root"></div>
+<template id="contact-template">
+  <div class="modal-mask">
+    <section class="modal contact-card" role="dialog" aria-modal="true" aria-label="联系我们">
+      <button type="button" class="contact-close" data-modal="cancel" aria-label="关闭">×</button>
+      <div class="contact-details">
+        <img class="contact-qr" src="__CONTACT_QR__" alt="联系二维码">
+        <div class="contact-email">fcstudio2019@163.com</div>
+      </div>
+      <div class="contact-brand"><img src="__CONTACT_BRAND__" alt="Firenze Crane Studio · 幕后力量"></div>
+    </section>
+  </div>
+</template>
+<div id="busy" class="busy-mask" hidden><div class="busy-card" role="status" aria-live="polite"><div class="spinner"></div><strong id="busy-text">正在处理，请稍候…</strong><p>完成后将自动继续</p></div></div>
+<script nonce="__NONCE__">/*__SCRIPT__*/</script>
+</body></html>

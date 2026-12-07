@@ -1,0 +1,28 @@
+# Runtime & packaging dependencies for 差一点 (Chayidian)
+# Verified on Python 3.13 (Windows x64)
+
+# Document & invoice parsing
+openpyxl==3.1.5
+pdfplumber==0.11.10
+pypdf==6.14.2
+pypdfium2==5.11.0
+reportlab==5.0.0
+easyofd==20260427
+
+# Local offline OCR (ONNX Runtime)
+rapidocr==3.9.1
+pillow-heif==1.9.0
+onnxruntime==1.27.0
+opencv-python==5.0.0.93
+pillow==13.0.0
+numpy==2.4.0
+
+# Windows desktop UI & Office COM interop
+cryptography==49.0.0
+pywebview==6.2.1
+pythonnet==3.2.1
+clr-loader==0.3.1
+pywin32==312
+
+# Packaging
+pyinstaller==6.16.0
