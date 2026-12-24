@@ -137,9 +137,22 @@ def copy_file_to_clipboard(text_file: Path) -> bool:
     return proc.returncode == 0
 
 
-def open_submission_portals(setup_path: Path, urls: tuple[str, ...] = PORTAL_URLS) -> None:
-    """Highlight Setup.exe in File Explorer and open 360 / Microsoft / VT pages."""
+def open_submission_portals(
+    setup_path: Path,
+    urls: tuple[str, ...] = PORTAL_URLS,
+    *,
+    version: str = APP_VERSION,
+) -> None:
+    """Launch sibling 360 autofill helper when present, else Explorer + browser tabs."""
     resolved = Path(setup_path).resolve()
+    autofill_script = ROOT.parent / "scripts" / "open_360_autofill.py"
+    if autofill_script.is_file():
+        creation_flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
+        subprocess.Popen(
+            [sys.executable, "-B", "-X", "utf8", str(autofill_script), "--app", "chayidian", "--setup", str(resolved), "--version", version],
+            creationflags=creation_flags,
+        )
+        return
     subprocess.Popen(["explorer.exe", f"/select,{resolved}"])
     for url in urls:
         webbrowser.open(url, new=2)

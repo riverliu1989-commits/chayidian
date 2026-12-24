@@ -6,6 +6,8 @@ This repository contains the open-source (Apache-2.0) general edition of **Chayi
 
 ## 1. Security & Quality Guardrails
 
+Do not change the travel claim template, its fixed bilingual text, layout, or styles without explicit user permission. Only populate the mapped input fields during export.
+
 1. **Sanitized Excel Templates Only**:
    - `app/templates/travel_claim_final_render_master.xlsx` and `app/templates/travel_claim_final_source.xlsx` must remain free of developer machine paths (`x15ac:absPath`) and printer hardware blobs (`xl/printerSettings/*`).
    - Run `python -B -X utf8 scripts/check_claim_template_authority.py` before any build or release.

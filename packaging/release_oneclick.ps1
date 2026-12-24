@@ -1,5 +1,5 @@
 ﻿param(
-    [ValidateSet('Prepare', 'Stage', 'Promote', 'Publish')]
+    [ValidateSet('ReleaseAll', 'Prepare', 'Stage', 'Promote', 'Publish')]
     [string]$Mode = 'Prepare',
     [string]$Version = '',
     [switch]$PushTag,
@@ -16,7 +16,31 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 
 Push-Location -LiteralPath $root
 try {
-    if ($Mode -eq 'Prepare') {
+    if ($Mode -eq 'ReleaseAll') {
+        $prepParams = @{ Mode = 'Prepare'; PushTag = $true }
+        if ($Version) { $prepParams['Version'] = $Version }
+        if ($SignThumbprint) { $prepParams['SignThumbprint'] = $SignThumbprint }
+        if ($SignPfxPath) { $prepParams['SignPfxPath'] = $SignPfxPath }
+        & $PSCommandPath @prepParams
+
+        $pubParams = @{ Mode = 'Publish' }
+        if ($NotesFile) { $pubParams['NotesFile'] = $NotesFile }
+        if ($DryRun) { $pubParams['DryRun'] = $true }
+        if ($AllowUnsigned) { $pubParams['AllowUnsigned'] = $true }
+        if ($NoOpenPortals) { $pubParams['NoOpenPortals'] = $true }
+        & $PSCommandPath @pubParams
+
+        $currentVersion = (python -B -c "from app.version import APP_VERSION; print(APP_VERSION)").Trim()
+        $msixPath = Join-Path $root "release\差1点_V${currentVersion}_Store.msix"
+        if (-not $NoOpenPortals -and -not $DryRun) {
+            if (Test-Path -LiteralPath $msixPath) {
+                Start-Process explorer.exe -ArgumentList "/select,`"$msixPath`""
+            }
+            Start-Process 'https://partner.microsoft.com/zh-cn/dashboard/products/9NSNF6LNV2J4/overview'
+        }
+        Write-Host "`n[ALL DONE] V$currentVersion built (Setup.exe + Store.msix), pushed to GitHub, uploaded to COS, and opened 360 + Partner Center!" -ForegroundColor Green
+    }
+    elseif ($Mode -eq 'Prepare') {
         if ($Version) {
             if ($Version -notmatch '^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$') {
                 throw "Invalid semantic version '$Version'. Expected X.Y.Z (e.g. 1.3.6)."

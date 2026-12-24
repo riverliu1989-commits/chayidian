@@ -252,6 +252,7 @@ def apply_extraction_to_case(
                 },
             )
             journey["person_count"] = int(journey["person_count"]) + 1
+            journey.setdefault("passenger_names", []).append(name.strip())
             journey["traffic_amount"] = money(journey["traffic_amount"]) + money(
                 values["ticket_total"]
             )
@@ -333,6 +334,7 @@ def apply_extraction_to_case(
                 },
             )
             journey["person_count"] = int(journey["person_count"]) + 1
+            journey.setdefault("passenger_names", []).append(name.strip())
             journey["traffic_amount"] = money(journey["traffic_amount"]) + money(
                 values["amount"]
             )

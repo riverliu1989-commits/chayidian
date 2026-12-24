@@ -1,8 +1,14 @@
+import json
+import tempfile
 import unittest
+from pathlib import Path
+
+from openpyxl import load_workbook
 
 from app.case_file import compile_case
 from app.desktop_ui import DesktopController, allowance_display
-from app.package_service import preflight_case
+from app.package_service import MAPPING, preflight_case
+from app.travel_claim import build_travel_claim
 
 
 class TripAllowanceTests(unittest.TestCase):
@@ -81,3 +87,29 @@ class TripAllowanceTests(unittest.TestCase):
         self.assertEqual(compiled["derived"]["allowance"], "900.00")
         self.assertEqual(compiled["claim"]["line_items"][0]["allowance_amount"], "900.00")
         self.assertEqual(allowance_display(self.case)["final_amount"], "900.00")
+
+    def test_mixed_days_preserve_bilingual_header_and_count_each_person_once(self):
+        self.add_tickets()
+        row = self.case["journeys"][0]
+        self.case.update(local_trip=False, special_trip=True, special_dates_confirmed=True,
+                         special_events=["itinerary_adjustment"], special_position="职员",
+                         special_reason="行程调整", end_date="2026-05-09", allowance_standard="180",
+                         journeys=[dict(row, person_count=2, passenger_names=["测试甲", "测试乙"]),
+                                   dict(row, passenger_names=["测试甲"], traffic_amount=0),
+                                   dict(row, passenger_names=["测试乙"], traffic_amount=0,
+                                        departure_day=9, arrival_day=9)])
+        self.case["transport_records"].extend([
+            dict(passenger_name="测试乙", travel_time="2026-05-06T08:00", amount=0),
+            dict(passenger_name="测试乙", travel_time="2026-05-09T10:00", amount=0),
+        ])
+        claim = compile_case(self.case)["claim"]
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "claim.json"
+            output = Path(folder) / "claim.xlsx"
+            source.write_text(json.dumps(claim), encoding="utf-8")
+            build_travel_claim(MAPPING, source, output)
+            sheet = load_workbook(output, data_only=True).active
+            self.assertEqual(sheet["W7"].value, "天数 DAYS")
+            self.assertFalse(sheet["W9"].value)
+            self.assertEqual([sheet[a].value for a in ("AY5", "W10", "W11")], [4, 1, 4])
+            self.assertEqual([sheet[a].value for a in ("AB10", "AB11", "AB15")], [180, 720, 900])

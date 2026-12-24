@@ -4,6 +4,7 @@ import json
 from copy import deepcopy
 from datetime import date
 from decimal import Decimal
+from itertools import combinations
 from pathlib import Path
 
 from app.lodging import derive_lodging_details
@@ -141,6 +142,35 @@ def _validate_case(case: dict[str, object]) -> tuple[date, date]:
     return start, end
 
 
+def _split_allowance(journeys: list, counts: dict[str, int], rate: Decimal) -> None:
+    """Use existing rows only when each traveller can be counted exactly once."""
+    if len(journeys) > 6:  # The exporter rejects trips exceeding the form capacity.
+        return
+    candidates = []
+    for index, journey in enumerate(journeys):
+        names = set(journey.get("passenger_names", []))
+        if not names or len(names) != int(journey["person_count"]) or not names <= counts.keys():
+            continue
+        days = {counts[name] for name in names}
+        if len(days) == 1:
+            candidates.append((index, names, days.pop()))
+
+    # At most six detail rows. Prefer the fewest rows that cover everyone.
+    for size in range(1, len(candidates) + 1):
+        for group in combinations(candidates, size):
+            if sum(len(names) for _, names, _ in group) != len(counts):
+                continue
+            if set().union(*(names for _, names, _ in group)) != counts.keys():
+                continue
+            for journey in journeys:
+                journey["allowance_days"] = 0
+                journey["allowance_amount"] = "0.00"
+            for index, names, days in group:
+                journeys[index]["allowance_days"] = days
+                journeys[index]["allowance_amount"] = f"{money(days * len(names) * rate):.2f}"
+            return
+
+
 def _claim_input(
     case: dict[str, object],
     *,
@@ -204,13 +234,15 @@ def _claim_input(
         nonnegative_money(override, "补助总额")
         if override else money(person_days * standard)
     )
-    use_person_days = bool(by_person) and (len(set(by_person.values())) > 1 or len(by_person) != int(journeys[0]["person_count"]))
-    days = person_days if use_person_days else next(iter(by_person.values()), trip_days)
+    split_days = bool(by_person) and (len(set(by_person.values())) > 1 or len(by_person) != int(journeys[0]["person_count"]))
+    days = 0 if split_days else next(iter(by_person.values()), trip_days)
     for index, journey in enumerate(journeys):
         journey["allowance_days"] = days if index == 0 and not override and standard else 0
         journey["allowance_amount"] = f"{allowance:.2f}" if index == 0 else "0.00"
         journey["lodging_amount"] = f"{lodging_amount:.2f}" if index == 0 else 0
         journey.setdefault("other_expense_1", 0)
+    if split_days and not override and standard:
+        _split_allowance(journeys, by_person, standard)
     return {
         "case_id": case["case_id"],
         "department": str(case.get("department", "")).strip(),
@@ -231,7 +263,6 @@ def _claim_input(
         },
         "allowance_standard": f"{(Decimal(0) if override else standard):.2f}",
         "allowance_days_by_person": by_person,
-        "use_person_days": use_person_days,
         "local_trip": bool(case.get("local_trip")),
         "local_vehicle": case.get("local_vehicle", "none") if case.get("local_trip") else "",
         "special_trip": bool(case.get("special_trip")),

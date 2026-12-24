@@ -409,9 +409,6 @@ def _prepare_values(
         "BA9": "( )",
         "AF16": f"¥{totals.reimbursement_total:,.2f}",
     }
-    if data.get("use_person_days"):
-        # The first row holds the sum across travellers, independent of leg occupancy.
-        values["W7"] = "人天"
     formulas: dict[str, tuple[str, Decimal]] = {}
     for row, item in zip(line_rows, prepared_lines, strict=False):
         line = item["source"]
@@ -426,9 +423,11 @@ def _prepare_values(
                 f"N{row}": line["person_count"],
                 f"O{row}": line["vehicle"],
                 f"S{row}": "" if partial and line.get("traffic_amount") == "" else item["traffic"],
-                f"W{row}": item["allowance_days"] if item["allowance_days"] else "",
+                f"W{row}": "" if data.get("use_person_days") else item["allowance_days"] or "",
                 f"X{row}": (
-                    item["allowance_standard"] if item["allowance_days"] else ""
+                    item["allowance_standard"]
+                    if item["allowance_days"] or (data.get("allowance_days_by_person")
+                        and item["allowance"] and item["allowance_standard"]) else ""
                 ),
                 f"AB{row}": item["allowance"] if item["allowance"] else "",
                 f"AF{row}": item["lodging"] if item["lodging"] else "",
@@ -491,6 +490,23 @@ def validate_travel_claim_data(
     _prepare_values(mapping, data)
 
 
+def _writable_cells(mapping: dict) -> set[str]:
+    """Derive permitted targets from the form mapping, independently of export values."""
+    header = mapping["header"]
+    amount = mapping["amount_section"]
+    cells = set(amount["uppercase_digit_cells"])
+    for section in (header, header["travel_period"], amount):
+        for field in section.values():
+            if isinstance(field, dict):
+                cells.update(field[key] for key in ("write_cell", "cell") if key in field)
+    for row in mapping["line_item_rows"]:
+        for address in mapping["line_item"].values():
+            cells.add(address.format(row=row).split(":")[0])
+    cells.update(address.split(":")[0] for address in mapping["totals"].values()
+                 if isinstance(address, str))
+    return cells
+
+
 def build_travel_claim(
     mapping_path: Path,
     data_path: Path,
@@ -512,6 +528,9 @@ def build_travel_claim(
         partial=partial,
     )
     target_cells = set(values) | set(formulas)
+    unmapped = target_cells - _writable_cells(mapping)
+    if unmapped:
+        raise ValueError("禁止改写差旅费报销单的固定内容：" + ", ".join(sorted(unmapped)))
 
     with zipfile.ZipFile(template_path, "r") as source_archive:
         source_infos = source_archive.infolist()
