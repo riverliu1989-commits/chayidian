@@ -70,7 +70,8 @@ def validate_amount_chain(values: dict[str, object]) -> dict[str, object]:
     if receipt_total is None:
         raise ValueError("报销数据中缺少支付记录合计，请返回核对支付记录。")
     documented_expense_total = amounts.get("documented_expense_total")
-    if documented_expense_total is not None and receipt_total != documented_expense_total:
+    has_payment = bool(amounts.get("payment_record_count", 1))
+    if has_payment and documented_expense_total is not None and receipt_total != documented_expense_total:
         raise ValueError(
             "支付记录合计与票据实际支出合计不一致："
             f"{receipt_total:.2f} 元与 {documented_expense_total:.2f} 元，请检查是否漏传或重复上传票据。"
@@ -99,7 +100,7 @@ def validate_amount_chain(values: dict[str, object]) -> dict[str, object]:
         "other": f"{other:.2f}",
         "payment_proof_total": f"{receipt_total:.2f}",
         "payment_difference_from_reimbursable_expenses": (
-            f"{receipt_total - reimbursable_expense_calculated:.2f}"
+            f"{receipt_total - reimbursable_expense_calculated:.2f}" if has_payment else ""
         ),
         "allowance": f"{amounts['allowance']:.2f}",
         "reimbursement_total": f"{amounts['reimbursement_total']:.2f}",

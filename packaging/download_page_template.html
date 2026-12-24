@@ -226,7 +226,7 @@
       <p class="subtitle">出差回来，只需一点 —— 面向国内纸质报销流程的本地差旅票据整理、核对与打印合订工具</p>
 
       <div class="cta-box">
-        <a id="download-link" class="btn-download" href="__DOWNLOAD_URL__">下载 Windows 安装包（约 135 MB）</a>
+        <a id="download-link" class="btn-download" href="__DOWNLOAD_URL__">下载 Windows 离线安装包（约 __FILE_SIZE_MB__ MB）</a>
         <div class="meta-text">
           <div>文件名：<code id="file-name">__DISPLAY_FILENAME__</code></div>
           <div>适用系统：Windows 10 / 11（64 位）· 内置全部离线 OCR 识别模型</div>
@@ -243,7 +243,7 @@
     <section class="section">
       <h2>文件完整性与安全验证（SHA-256）</h2>
       <p style="margin:0 0 8px;font-size:14px;color:var(--muted);">
-        正式发布版均经开源 CI 透明构建并附正规数字签名。您可在下载后核对下方 SHA-256 哈希值，确保安装包未经任何第三方篡改：
+        独立离线安装包均经 GitHub Actions 开源透明构建并公示 SHA-256 校验值；推荐优先在微软应用商店（Microsoft Store）获取微软官方签名版，或在下载离线包后核对下方哈希值：
       </p>
       <div class="hash-block" id="sha256-box">__SHA256__</div>
       <div>
@@ -271,9 +271,31 @@
       </div>
     </section>
 
+    <section class="section">
+      <h2>开源透明与隐私安全政策</h2>
+      <p style="margin:0 0 12px;font-size:14px;color:var(--muted);">
+        「差1点」遵循 Apache-2.0 开源协议，源代码与 GitHub Actions 构建日志全程公开可审计，安装包与 GitHub Releases 官方构建产物保持一致：
+      </p>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+        <a class="btn-secondary" href="__REPO_URL__" target="_blank" rel="noopener noreferrer">GitHub 开源仓库</a>
+        <a class="btn-secondary" href="__REPO_URL__/blob/main/PRIVACY.md" target="_blank" rel="noopener noreferrer">隐私与数据安全说明（PRIVACY.md）</a>
+        <a class="btn-secondary" href="__REPO_URL__/blob/main/CODE_SIGNING_POLICY.md" target="_blank" rel="noopener noreferrer">代码签名政策（CODE_SIGNING_POLICY.md）</a>
+      </div>
+      <div style="font-size:13px;color:var(--muted);">
+        分发与校验说明：微软应用商店（Microsoft Store）版本由微软官方审核并自动签名；独立离线安装包由 GitHub Actions 开源透明构建并附 SHA-256 校验值。
+      </div>
+    </section>
+
     <footer class="footer">
-      <div>开发者：RiverLiu @ Firenze Crane Studio（网络安全等级测评师 / 数据安全评估师）</div>
-      <div style="margin-top:4px;">联系与反馈邮箱：fcstudio2019@163.com · 永久免费开源工具</div>
+      <div style="display:inline-flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:14px;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px 20px;margin-bottom:12px;text-align:left;max-width:680px;">
+        __CONTACT_QR_HTML__
+        <div style="flex:1;min-width:220px;">
+          <div style="font-weight:600;color:var(--text);">开发者：刘京（RiverLiu）@ Firenze Crane Studio</div>
+          <div style="margin-top:3px;">网络安全等级测评师 / 数据安全评估师 · 专注安全可信的本地办公工具与 AI 实战落地</div>
+          <div style="margin-top:4px;">免费版仅维护通用标准，不做一对一表样定制；单位集体流程适配或企业 AI 专题内训交流，欢迎扫码或邮件联系：<code>fcstudio2019@163.com</code></div>
+        </div>
+      </div>
+      <div>永久免费 · Apache-2.0 开源 · 欢迎转发给同样常出差的同事</div>
     </footer>
   </div>
 

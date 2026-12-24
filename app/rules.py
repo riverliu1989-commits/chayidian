@@ -203,6 +203,49 @@ def inclusive_trip_days(start_date: date, end_date: date) -> int:
     return (end_date - start_date).days + 1
 
 
+def local_allowance_rate(vehicle: str) -> Decimal:
+    if vehicle == "official":
+        return Decimal("40.00")
+    if vehicle == "none":
+        return Decimal("80.00")
+    raise ValueError("请选择市内出差是否请公车。")
+
+
+def traveller_days(case: dict, start: date, end: date) -> dict[str, int]:
+    """Count actual travel spans separately from the overall reporting period."""
+    names = case.get("travellers", [])
+    local = case.get("local_trip")
+    if local and start != end:
+        raise ValueError("市内出差仅限当天，请核对出差日期。")
+    if not local and not case.get("special_trip"):
+        return {}
+    dates = {}
+    for record in case.get("transport_records", []):
+        if record.get("expense_type", "ticket") != "ticket":
+            continue
+        name = str(record.get("passenger_name", "")).strip()
+        raw = record.get("travel_time") or record.get("travel_datetime")
+        try:
+            day = date.fromisoformat(str(raw)[:10])
+        except ValueError:
+            raise ValueError("请核对实际出行票据的出发日期。") from None
+        if not start <= day <= end:
+            if local:
+                raise ValueError("市内出差的实际出行票据须与出差日期一致。")
+            raise ValueError("特殊行程中的实际出行票据日期必须位于已确认的出差起止时间内。")
+        dates.setdefault(name, []).append(day)
+    if local:
+        if any(name not in names for name in dates):
+            raise ValueError("市内出差人员未包含全部乘车人，请核对姓名。")
+        return {name: 1 for name in names}
+    # A sole traveller can confirm a longer period with only one leg on file.
+    if case.get("transport_kind") == "self_drive" or (len(names) == 1 and len(dates.get(names[0], [])) == 1):
+        return {}
+    if not dates or not set(dates).issubset(names):
+        raise ValueError("请核对出差人和实际出行票据的乘客姓名。")
+    return {name: inclusive_trip_days(min(days), max(days)) for name, days in dates.items()}
+
+
 def allowance_amount(
     start_date: date,
     end_date: date,

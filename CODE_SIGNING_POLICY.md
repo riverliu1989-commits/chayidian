@@ -1,6 +1,7 @@
-# Code Signing Policy / 代码签名政策
+# Code Signing & Distribution Policy / 代码签名与分发政策
 
-Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+- **Microsoft Store (MSIX):** Official Microsoft Store packages (`Windows.FullTrustApplication`) are automatically signed by Microsoft upon Store certification.
+- **Standalone Installer (`.exe`):** Built transparently via GitHub Actions from tagged commits in this public repository with published SHA-256 digests. When community adoption thresholds or an appropriate code signing certificate are in place, official standalone builds will also carry Authenticode code signing.
 
 ---
 
@@ -18,9 +19,9 @@ Upstream third-party libraries, Python runtime DLLs, and bundled ONNX Runtime / 
 | Role | Member | Responsibility |
 | :--- | :--- | :--- |
 | Author / Committer / Maintainer | Liu Jing (@riverliu1989-commits, `Firenze Crane Studio`) | Develops features, maintains build workflows, verifies template and model integrity |
-| Reviewer / Signing Approver | Liu Jing (@riverliu1989-commits, `Firenze Crane Studio`) | Reviews release commits, verifies GitHub Actions build logs, and manually approves production signing requests in SignPath |
+| Reviewer / Release Approver | Liu Jing (@riverliu1989-commits, `Firenze Crane Studio`) | Reviews release commits, verifies GitHub Actions build logs, and approves Store submissions or signing requests |
 
-Multi-Factor Authentication (MFA) is enforced on both GitHub and SignPath accounts.
+Multi-Factor Authentication (MFA) is enforced on GitHub and release publishing accounts.
 
 ## Build Provenance
 

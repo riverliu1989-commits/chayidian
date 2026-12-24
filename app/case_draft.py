@@ -135,7 +135,10 @@ def apply_extraction_to_case(
     # User-owned itinerary values and explicit lodging parameters remain intact.
     for key in ("transport_records", "journeys", "payment_records", "route_closure", "location_resolutions"):
         updated.pop(key, None)
-    if updated.get("transport_kind") != "self_drive":
+    if updated.get("local_trip"):
+        manual_trip_fields.add("travellers")
+        updated["transport_kind"] = "local"
+    if updated.get("transport_kind") not in {"self_drive", "local"}:
         for key in ("travellers", "start_date", "end_date", "destination"):
             if key not in manual_trip_fields:
                 updated.pop(key, None)
@@ -350,7 +353,7 @@ def apply_extraction_to_case(
         updated["location_resolutions"] = resolutions
 
     route_travellers = [name for name in travellers if traveller_routes.get(name)]
-    if route_travellers:
+    if route_travellers and not updated.get("local_trip"):
         closure = _route_closure_summary(route_travellers, traveller_routes)
         updated["route_closure"] = closure
         if not bool(closure["all_closed"]):

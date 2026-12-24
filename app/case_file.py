@@ -9,7 +9,8 @@ from pathlib import Path
 from app.lodging import derive_lodging_details
 from app.extraction import blocking_extraction_issues
 from app.rules import (
-    allowance_amount,
+    local_allowance_rate,
+    traveller_days,
     claim_receipt_count,
     money,
     nonnegative_money,
@@ -17,7 +18,7 @@ from app.rules import (
 
 
 SCHEMA_VERSION = 1
-SUPPORTED_TRANSPORT_KINDS = {"plane", "train", "mixed", "self_drive"}
+SUPPORTED_TRANSPORT_KINDS = {"plane", "train", "mixed", "self_drive", "local"}
 SPECIAL_EVENT_LABELS = {
     "refund": "退票",
     "reschedule": "改签",
@@ -105,22 +106,24 @@ def _validate_case(case: dict[str, object]) -> tuple[date, date]:
     _traveller_text(case)
     transport_kind = str(case.get("transport_kind", ""))
     if transport_kind not in SUPPORTED_TRANSPORT_KINDS:
-        raise ValueError("尚未确定本次交通方式，请返回“上传材料”上传交通票据或选择驾车出行。")
+        raise ValueError("尚未确定本次交通方式，请返回“上传材料”上传交通票据或选择驾车出行、市内出差。")
     start = _required_date(case, "start_date", "出发日期")
     end = _required_date(case, "end_date", "返回日期")
     if end < start:
         raise ValueError("返程日期不能早于出发日期，请返回核对行程日期。")
+    if transport_kind == "local" and (not case.get("local_trip") or case.get("transport_records")):
+        raise ValueError("请重新核对市内出差和交通票据。")
     journeys = case.get("journeys")
-    if transport_kind != "self_drive" and (
+    if transport_kind not in {"self_drive", "local"} and (
         not isinstance(journeys, list) or not journeys
     ):
         raise ValueError("尚未形成有效行程，请返回核对交通票据中的日期和地点。")
     transport = case.get("transport_records")
-    if transport_kind != "self_drive" and (
+    if transport_kind not in {"self_drive", "local"} and (
         not isinstance(transport, list) or not transport
     ):
         raise ValueError("尚未识别到交通票据，请确认已经上传并核对火车票或飞机票。")
-    receipts = case.get("payment_records")
+    receipts = case.get("payment_records", [])
     if not isinstance(receipts, list):
         raise ValueError("支付记录格式不正确。")
     if case.get("special_trip"):
@@ -167,7 +170,7 @@ def _claim_input(
     lodging["reimbursable_amount"] = f"{lodging_amount:.2f}"
     lodging["line_item_index"] = 0
     journeys = deepcopy(case.get("journeys", []))
-    if case.get("transport_kind") == "self_drive" and not journeys:
+    if case.get("transport_kind") in {"self_drive", "local"} and not journeys:
         destination = _required_text(case, "destination", "目的地")
         travellers = [
             str(value).strip()
@@ -183,35 +186,28 @@ def _claim_input(
                 "arrival_day": end.day,
                 "arrival_place": destination,
                 "person_count": max(len(travellers), 1),
-                "vehicle": "驾车",
+                "vehicle": ("公车" if case.get("local_vehicle") == "official" else "市内") if case.get("local_trip") else "驾车",
                 "traffic_amount": "0.00",
             }
         ]
-    if case.get("special_trip"):
-        for record in case.get("transport_records", []):
-            if str(record.get("expense_type", "ticket")) != "ticket":
-                continue
-            raw_time = str(record.get("travel_time", ""))
-            try:
-                travel_date = date.fromisoformat(raw_time[:10])
-            except ValueError:
-                continue
-            if not start <= travel_date <= end:
-                raise ValueError(
-                    "特殊行程中的实际出行票据日期必须位于已确认的出差起止时间内。"
-                )
+    by_person = traveller_days(case, start, end)
     trip_days = (end - start).days + 1
     people = max(int(journey["person_count"]) for journey in journeys)
+    person_days = sum(by_person.values()) if by_person else people * trip_days
     standard = nonnegative_money(case.get("allowance_standard") or 0, "每日补助")
+    if case.get("local_trip") and not case.get("allowance_adjusted"):
+        standard = local_allowance_rate(case.get("local_vehicle", "none"))
     override = str(case.get("allowance_total", "")).strip()
     if override and str(case.get("allowance_standard", "")).strip():
         raise ValueError("每日每人补助与补助总额仅可填写一项。")
     allowance = (
         nonnegative_money(override, "补助总额")
-        if override else allowance_amount(start, end, people, standard)
+        if override else money(person_days * standard)
     )
+    use_person_days = bool(by_person) and (len(set(by_person.values())) > 1 or len(by_person) != int(journeys[0]["person_count"]))
+    days = person_days if use_person_days else next(iter(by_person.values()), trip_days)
     for index, journey in enumerate(journeys):
-        journey["allowance_days"] = trip_days if index == 0 and not override and standard else 0
+        journey["allowance_days"] = days if index == 0 and not override and standard else 0
         journey["allowance_amount"] = f"{allowance:.2f}" if index == 0 else "0.00"
         journey["lodging_amount"] = f"{lodging_amount:.2f}" if index == 0 else 0
         journey.setdefault("other_expense_1", 0)
@@ -231,9 +227,13 @@ def _claim_input(
             "other_reimbursable_invoices": int(
                 attachments.get("other_reimbursable_invoices", 0)
             ),
-            "card_payment_receipts": len(case["payment_records"]),
+            "card_payment_receipts": len(case.get("payment_records", [])),
         },
         "allowance_standard": f"{(Decimal(0) if override else standard):.2f}",
+        "allowance_days_by_person": by_person,
+        "use_person_days": use_person_days,
+        "local_trip": bool(case.get("local_trip")),
+        "local_vehicle": case.get("local_vehicle", "none") if case.get("local_trip") else "",
         "special_trip": bool(case.get("special_trip")),
         "cash_advance": case.get("cash_advance", 0),
         "lodging": lodging,
@@ -263,8 +263,8 @@ def _transport_input(case: dict[str, object]) -> tuple[str, dict[str, object]]:
             "ticket_total": f"{_sum_money(fare_records, 'amount'):.2f}",
             "reschedule_fee_total": f"{reschedule_fee_total:.2f}",
         }
-    if case["transport_kind"] == "self_drive":
-        return "self_drive", {
+    if case["transport_kind"] in {"self_drive", "local"}:
+        return case["transport_kind"], {
             "case_id": case["case_id"],
             "ticket_count": 0,
             "ticket_total": "0.00",
@@ -307,7 +307,7 @@ def compile_case(case: dict[str, object]) -> dict[str, object]:
     claim = _claim_input(case, start=start, end=end, traveller=traveller)
     transport_kind, transport = _transport_input(case)
 
-    receipts = deepcopy(case["payment_records"])
+    receipts = deepcopy(case.get("payment_records", []))
     payment_total = _sum_money(receipts, "amount")
     card_receipts = {
         "case_id": case["case_id"],
@@ -382,6 +382,7 @@ def compile_case(case: dict[str, object]) -> dict[str, object]:
             "local_transport": 0.0,
             "other": float(other),
             "payment_proof_total": float(payment_total),
+            "payment_record_count": len(receipts),
             "documented_expense_total": float(documented_expense_total),
             "reimbursable_expense_total": float(reimbursable_expense_total),
             "allowance": float(allowance),
@@ -411,7 +412,7 @@ def compile_case(case: dict[str, object]) -> dict[str, object]:
             "payment_proof_total": f"{payment_total:.2f}",
             "documented_expense_total": f"{documented_expense_total:.2f}",
             "reimbursable_expense_total": f"{reimbursable_expense_total:.2f}",
-            "payment_difference_from_documents": f"{money(payment_total - documented_expense_total):.2f}",
+            "payment_difference_from_documents": f"{money(payment_total - documented_expense_total):.2f}" if receipts else "",
             "reimbursement_total": f"{reimbursement_total:.2f}",
             "allowance": f"{allowance:.2f}",
         },

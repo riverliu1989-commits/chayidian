@@ -297,7 +297,7 @@ jobs:
             - **安全与隐私**：报销业务本机离线运行，无票据上传与遥测；仅在启动或点击「检查更新」时通过 HTTPS 查询签名版本清单（详见 `PRIVACY.md`）
 
             ---
-            Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+            Built transparently via GitHub Actions from tagged source code. Please verify the SHA-256 checksum above before running.
           files: |
             final-release/${{ needs.build.outputs.setup_filename }}
             final-release/${{ needs.build.outputs.checksum_filename }}

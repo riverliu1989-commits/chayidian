@@ -136,7 +136,7 @@ def expected_material_order(
     order = [{"id": "travel_claim", "name": "差旅费报销单"}]
     if include_lodging_pdf:
         order.append({"id": "lodging_invoices", "name": "住宿电子发票"})
-    if transport_kind != "self_drive":
+    if transport_kind not in {"self_drive", "local"}:
         order.append({"id": "transport_tickets", "name": transport_name})
     if include_payment:
         order.append({"id": "card_receipts", "name": "支付记录"})
@@ -220,7 +220,7 @@ def preflight_case(case: dict[str, object]) -> dict[str, object]:
         electronic_lodging_count = len(grouped.get("lodging_invoice", []))
         paper_lodging_count = len(grouped.get("paper_lodging_invoice", []))
         lodging_count = electronic_lodging_count + paper_lodging_count
-        if transport_count == 0 and transport_kind != "self_drive":
+        if transport_count == 0 and transport_kind not in {"self_drive", "local"}:
             blockers.append("缺少交通票据")
         if lodging_count == 0 and lodging_required:
             blockers.append("缺少住宿发票")
@@ -859,7 +859,7 @@ def _unique_output_directory(parent: Path, folder_name: str) -> Path:
     return candidate
 
 
-def _write_trip_note(case: dict[str, object], path: Path) -> None:
+def _write_trip_note(case: dict[str, object], path: Path, days: dict) -> None:
     font = "STSong-Light"
     pdfmetrics.registerFont(UnicodeCIDFont(font))
     title = ParagraphStyle("note title", fontName=font, fontSize=18, leading=26)
@@ -873,6 +873,9 @@ def _write_trip_note(case: dict[str, object], path: Path) -> None:
         Spacer(1, 8),
         Paragraph(reason, body),
     ]
+    if days:
+        detail = "、".join(f"{name} {count}天" for name, count in days.items())
+        items.append(Paragraph("出差天数　" + escape(detail), body))
     SimpleDocTemplate(str(path), pagesize=A4).build(items)
 
 
@@ -928,7 +931,7 @@ def generate_reimbursement_package(
             case "card_receipts":
                 build_card_receipt_pdf_from_paths(paths["card_receipts"], receipt_sources, path)
             case "special_circumstance":
-                _write_trip_note(case, path)
+                _write_trip_note(case, path, compiled["claim"]["allowance_days_by_person"])
             case "supporting_documents":
                 _build_supporting_pdf(supporting_paths, path)
         materials.append(PackageMaterial(index, item["id"], item["name"], path))

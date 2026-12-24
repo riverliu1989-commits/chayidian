@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
+import math
 import os
 import ssl
 import sys
@@ -11,6 +13,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGING_DIR = Path(__file__).resolve().parent
@@ -46,14 +49,49 @@ def sha256_file(path: Path) -> str:
     return str(file_hashes(path)["sha256"])
 
 
-def render_download_page(template_path: Path, *, version: str, filename: str, download_url: str, sha256: str) -> str:
+def render_download_page(
+    template_path: Path,
+    *,
+    version: str,
+    filename: str,
+    download_url: str,
+    sha256: str,
+    size_bytes: int | None = None,
+    repo_url: str = "https://github.com/riverliu1989-commits/chayidian",
+    contact_qr_data_uri: str = "",
+) -> str:
     html = template_path.read_text(encoding="utf-8")
+    size_mb = str(max(1, math.ceil(size_bytes / (1024 * 1024)))) if size_bytes else "140"
+    qr_html = (
+        f'<img src="{contact_qr_data_uri}" alt="联系二维码" '
+        'style="width:76px;height:76px;border-radius:8px;border:1px solid #dde3ec;flex-shrink:0;">'
+        if contact_qr_data_uri
+        else ""
+    )
     return (
         html.replace("__APP_VERSION__", version)
         .replace("__DISPLAY_FILENAME__", filename)
         .replace("__DOWNLOAD_URL__", download_url)
         .replace("__SHA256__", sha256)
+        .replace("__FILE_SIZE_MB__", size_mb)
+        .replace("__REPO_URL__", repo_url.rstrip("/"))
+        .replace("__CONTACT_QR_HTML__", qr_html)
     )
+
+
+def _public_setup_url(version: str, public_base_url: str = "") -> str:
+    base = public_base_url.strip().rstrip("/")
+    if not base:
+        return setup_url(version)
+    filename = f"{LEGACY_APP_NAME}_V{version}_Setup.exe"
+    return f"{base}/{COS_PREFIX}/{version}/{quote(filename)}"
+
+
+def _image_data_uri(path: Path) -> str:
+    if not path.is_file():
+        return ""
+    encoded = base64.b64encode(path.read_bytes()).decode("ascii")
+    return f"data:image/png;base64,{encoded}"
 
 
 def _load_cos_credentials(credentials_path: Path) -> dict[str, str]:
@@ -265,6 +303,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--private-key", type=Path, default=ROOT.parent / "publisher_private" / "update-signing-key.pem")
     parser.add_argument("--credentials", type=Path, default=ROOT.parent / "publisher_private" / "cos-credentials.dpapi")
     parser.add_argument("--repo-url", default=os.environ.get("CHAYIDIAN_REPO_URL", "https://github.com/riverliu1989-commits/chayidian"))
+    parser.add_argument("--public-base-url", default=os.environ.get("CHAYIDIAN_PUBLIC_BASE_URL", ""))
     parser.add_argument("--notes-file", type=Path)
     parser.add_argument("--dry-run", action="store_true", help="仅在本地生成发布文件与加白申诉单，不联网上传")
     parser.add_argument("--allow-unsigned", action="store_true", help="允许未进行 Authenticode 代码签名的包（仅限本地预演或内测）")
@@ -302,6 +341,8 @@ def main(argv: list[str] | None = None) -> int:
         sha256_upper = str(hashes["sha256"])
         size_bytes = int(hashes["size"])
         download_url = setup_url(APP_VERSION)
+        landing_download_url = _public_setup_url(APP_VERSION, args.public_base_url)
+        contact_qr_uri = _image_data_uri(ROOT / "app" / "ui" / "contact-qr.png")
 
         inner_candidate = ROOT / "dist" / "windows" / LEGACY_APP_NAME / f"{LEGACY_APP_NAME}.exe"
         inner_info = None
@@ -327,8 +368,11 @@ def main(argv: list[str] | None = None) -> int:
                 template_path,
                 version=APP_VERSION,
                 filename=setup.name,
-                download_url=download_url,
+                download_url=landing_download_url,
                 sha256=sha256_upper,
+                size_bytes=size_bytes,
+                repo_url=args.repo_url,
+                contact_qr_data_uri=contact_qr_uri,
             ),
             encoding="utf-8",
         )

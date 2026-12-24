@@ -61,14 +61,26 @@ try {
         $ErrorActionPreference = 'Stop'
         if ($gateExit -ne 0) { throw "Security & privacy gate failed." }
 
-        Write-Host "[2/3] Running full local verification & installer build..." -ForegroundColor Cyan
+        Write-Host "[2/4] Running full local verification & installer build..." -ForegroundColor Cyan
         $buildParams = @{}
         if ($SignThumbprint) { $buildParams['SignThumbprint'] = $SignThumbprint }
         if ($SignPfxPath) { $buildParams['SignPfxPath'] = $SignPfxPath }
         & (Join-Path $PSScriptRoot 'build_local.ps1') @buildParams
 
+        Write-Host "[3/4] Building Microsoft Store .msix package..." -ForegroundColor Cyan
+        $storeIdFile = Join-Path $PSScriptRoot 'store_identity.json'
+        if (Test-Path -LiteralPath $storeIdFile) {
+            $ErrorActionPreference = 'Continue'
+            python -B -X utf8 packaging/build_msix.py --overwrite
+            $msixExit = $LASTEXITCODE
+            $ErrorActionPreference = 'Stop'
+            if ($msixExit -ne 0) {
+                Write-Warning "MSIX build skipped or failed (exit=$msixExit). Standalone Setup.exe is still ready."
+            }
+        }
+
         if ($PushTag) {
-            Write-Host "[3/3] Pushing commit & tag v$currentVersion to trigger CI signing..." -ForegroundColor Cyan
+            Write-Host "[4/4] Pushing commit & tag v$currentVersion to GitHub..." -ForegroundColor Cyan
             if (-not (Test-Path -LiteralPath (Join-Path $root '.git'))) {
                 throw "Git repository is not initialized yet. Run git init and add remote 'origin' first."
             }
@@ -82,25 +94,24 @@ try {
             }
             git push origin main
             if ($LASTEXITCODE -ne 0) { throw "git push origin main failed." }
-            git tag "v$currentVersion"
-            if ($LASTEXITCODE -ne 0) { throw "git tag v$currentVersion failed." }
+            git tag "v$currentVersion" 2>$null
             git push origin "v$currentVersion"
             $pushExit = $LASTEXITCODE
             $ErrorActionPreference = 'Stop'
             if ($pushExit -ne 0) { throw "git push origin v$currentVersion failed." }
 
-            Write-Host "`n[NEXT] Wait for GitHub Actions + click Approve in https://app.signpath.io/, download signed Setup.exe into release\, then run:" -ForegroundColor Green
-            Write-Host "  .\packaging\release_oneclick.ps1 -Mode Stage" -ForegroundColor Yellow
-        } elseif ($SignThumbprint -or $SignPfxPath) {
-            Write-Host "`n[OK] Signed local Prepare completed for V$currentVersion. Next run:" -ForegroundColor Green
-            Write-Host "  .\packaging\release_oneclick.ps1 -Mode Stage" -ForegroundColor Yellow
+            Write-Host "`n[OK] V$currentVersion built (Setup.exe + Store.msix) and pushed to GitHub!" -ForegroundColor Green
+            Write-Host "[NEXT] Upload release\差1点_V${currentVersion}_Store.msix in Microsoft Partner Center, or upload standalone installer to COS." -ForegroundColor Yellow
         } else {
-            Write-Host "`n[OK] Local Prepare completed for V$currentVersion. To push tag and trigger CI signing, re-run with -PushTag." -ForegroundColor Green
+            Write-Host "`n[OK] Local build completed for V$currentVersion (Setup.exe + Store.msix)." -ForegroundColor Green
         }
     }
     elseif ($Mode -eq 'Stage') {
         $currentVersion = (python -B -c "from app.version import APP_VERSION; print(APP_VERSION)").Trim()
         if ($LASTEXITCODE -ne 0) { throw "Failed to read APP_VERSION." }
+        if (-not $NotesFile -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot '更新说明.txt'))) {
+            $NotesFile = Join-Path $PSScriptRoot '更新说明.txt'
+        }
 
         $cmdArgs = @('-B', '-X', 'utf8', 'packaging/publish_cos_release.py', '--stage-only', '--copy-clipboard')
         if ($NotesFile) { $cmdArgs += @('--notes-file', $NotesFile) }
@@ -115,13 +126,14 @@ try {
         $output | ForEach-Object { Write-Output $_ }
         if ($stageExit -ne 0) { throw "COS stage step failed." }
 
-        Write-Host "`n[STAGED] V$currentVersion uploaded to COS WITHOUT switching download.html or latest.json." -ForegroundColor Yellow
-        Write-Host "[CHECKLIST] Paste clipboard form into 360 / Microsoft WDSI (or scan locally). Once green, flip live in 3s with:" -ForegroundColor Green
-        Write-Host "  .\packaging\release_oneclick.ps1 -Mode Promote" -ForegroundColor Cyan
+        Write-Host "`n[OK] V$currentVersion uploaded to COS (hidden from existing users until you run Promote)." -ForegroundColor Yellow
     }
     elseif ($Mode -eq 'Promote') {
         $currentVersion = (python -B -c "from app.version import APP_VERSION; print(APP_VERSION)").Trim()
         if ($LASTEXITCODE -ne 0) { throw "Failed to read APP_VERSION." }
+        if (-not $NotesFile -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot '更新说明.txt'))) {
+            $NotesFile = Join-Path $PSScriptRoot '更新说明.txt'
+        }
 
         $cmdArgs = @('-B', '-X', 'utf8', 'packaging/publish_cos_release.py', '--promote-only')
         if ($NotesFile) { $cmdArgs += @('--notes-file', $NotesFile) }
@@ -141,6 +153,9 @@ try {
     else {
         $currentVersion = (python -B -c "from app.version import APP_VERSION; print(APP_VERSION)").Trim()
         if ($LASTEXITCODE -ne 0) { throw "Failed to read APP_VERSION." }
+        if (-not $NotesFile -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot '更新说明.txt'))) {
+            $NotesFile = Join-Path $PSScriptRoot '更新说明.txt'
+        }
 
         $cmdArgs = @('-B', '-X', 'utf8', 'packaging/publish_cos_release.py', '--copy-clipboard')
         if ($NotesFile) { $cmdArgs += @('--notes-file', $NotesFile) }

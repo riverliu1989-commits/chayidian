@@ -107,6 +107,8 @@ def derive_lodging_details(
                 lodging["nights_source"] = "itinerary"
         except ValueError:
             pass
+    if case.get("local_trip") and not case.get("attachments", {}).get("lodging_invoices") and not Decimal(str(lodging.get("actual_amount") or 0)):
+        lodging["nights"] = 0
     if not lodging.get("person_count") or lodging.get("person_count_source") == "travellers":
         travellers = [value for value in case.get("travellers", []) if str(value).strip()]
         lodging["person_count"] = max(len(travellers), 1)

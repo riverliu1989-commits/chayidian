@@ -210,3 +210,42 @@ class CloudUpdateTests(unittest.TestCase):
         self.assertIn(hashlib.md5(setup.read_bytes()).hexdigest().upper(), text)
         with self.assertRaisesRegex(codesign_helper.CodeSignError, "未配置"):
             codesign_helper.sign_file(setup)
+
+    def test_render_download_page_supports_custom_domain_and_leaves_no_placeholders(self):
+        import sys
+        packaging_dir = str(Path(__file__).resolve().parents[1] / "packaging")
+        if packaging_dir not in sys.path:
+            sys.path.insert(0, packaging_dir)
+        import publish_cos_release  # noqa: E402
+
+        template = Path(__file__).resolve().parents[1] / "packaging" / "download_page_template.html"
+        custom_url = publish_cos_release._public_setup_url("1.3.6", "https://chayidian.example.com/")
+        self.assertEqual(
+            custom_url,
+            "https://chayidian.example.com/releases/chayidian/1.3.6/%E5%B7%AE%E4%B8%80%E7%82%B9_V1.3.6_Setup.exe",
+        )
+        rendered = publish_cos_release.render_download_page(
+            template,
+            version="1.3.6",
+            filename="差1点_V1.3.6_Setup.exe",
+            download_url=custom_url,
+            sha256="ABCD1234",
+            size_bytes=145 * 1024 * 1024,
+            repo_url="https://github.com/riverliu1989-commits/chayidian",
+            contact_qr_data_uri="data:image/png;base64,AAAA",
+        )
+        self.assertIn("V1.3.6", rendered)
+        self.assertIn("约 145 MB", rendered)
+        self.assertIn(custom_url, rendered)
+        self.assertIn("https://github.com/riverliu1989-commits/chayidian/blob/main/PRIVACY.md", rendered)
+        self.assertIn("Microsoft Store", rendered)
+        self.assertIn("GitHub Actions", rendered)
+        self.assertNotIn("SignPath Foundation", rendered)
+        self.assertIn("data:image/png;base64,AAAA", rendered)
+        self.assertNotRegex(rendered, r"__[A-Z0-9_]+__")
+
+    def test_msix_packaged_app_skips_external_cos_update_check(self):
+        with patch.object(cloud_update, "is_msix_packaged", return_value=True), patch.object(
+            cloud_update, "_fetch_manifest", side_effect=AssertionError("MSIX build must not poll COS updates")
+        ):
+            self.assertIsNone(cloud_update.check_for_update())

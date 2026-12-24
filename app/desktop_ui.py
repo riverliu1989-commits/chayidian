@@ -29,7 +29,7 @@ from app.local_ui import (
 )
 from app.lodging import derive_lodging_details
 from app.locations import normalize_report_locations
-from app.rules import allowance_amount, money, nonnegative_money
+from app.rules import local_allowance_rate, traveller_days, money, nonnegative_money
 from app.runtime_paths import RESOURCE_ROOT, USER_DATA_ROOT
 from app.source_files import detect_file_type, sha256_file
 from app.version import APP_DISPLAY_NAME, APP_NAME, APP_VERSION_LABEL
@@ -40,7 +40,7 @@ def empty_case() -> dict:
         'schema_version': 1, 'case_id': make_case_id(), 'travellers': [],
         'department': '', 'contact': '', 'reason': '', 'destination': '',
         'start_date': '', 'end_date': '', 'reimbursement_date': date.today().isoformat(),
-        'departure_city': '', 'transport_kind': '', 'allowance_standard': '180',
+        'departure_city': '', 'local_trip': False, 'local_vehicle': 'none', 'transport_kind': '', 'allowance_standard': '180',
         'allowance_adjusted': False, 'allowance_mode': 'daily',
         'allowance_total': '', 'lodging_adjusted': False, 'lodging_reimbursement': '',
         'cash_advance': 0, 'attachments': {'lodging_invoices': 0, 'other_reimbursable_invoices': 0},
@@ -58,13 +58,24 @@ def allowance_display(case: dict, compiled: dict | None = None, *, pending: bool
         people = max((int(row["person_count"]) for row in case.get("journeys", [])),
                      default=len(case["travellers"]))
         days = (end - start).days + 1
+        by_person = traveller_days(case, start, end)
         daily_rate = nonnegative_money(case["allowance_standard"] or 0, "每日补助")
+        if case.get("local_trip") and not case.get("allowance_adjusted"):
+            daily_rate = local_allowance_rate(case.get("local_vehicle", "none"))
         if case["allowance_total"]:
             amount = nonnegative_money(case["allowance_total"], "补助总额")
             description = f"按填报总额 {amount:.2f} 元"
         else:
-            amount = allowance_amount(start, end, people, daily_rate)
-            description = f"{people}人 × {days}天 × {daily_rate:.2f}元 = {amount:.2f} 元"
+            if days < 1 or people < 1:
+                raise ValueError("请确认出差人和日期。")
+            units = sum(by_person.values()) if by_person else people * days
+            amount = money(units * daily_rate)
+            basis = "、".join(f"{name} {count}天" for name, count in by_person.items()) if by_person else f"{people}人 × {days}天"
+            if case.get('local_trip'):
+                basis = ('请公车，' if case.get('local_vehicle') == 'official' else '未请公车，') + f'{len(by_person)}人 × 1天'
+            elif by_person:
+                basis += f"（共{units}人天）"
+            description = f"{basis} × {daily_rate:.2f}元 = {amount:.2f} 元"
         return {"final_amount": f"{amount:.2f}", "explanation": description,
                 "status": "confirmed" if compiled and not pending else "provisional"}
     except (ValueError, TypeError, KeyError, InvalidOperation, OverflowError):
@@ -128,13 +139,15 @@ class DesktopController:
         lodging = derive_lodging_details(self.case)
         basic_keys = (
             'travellers', 'department', 'contact', 'reason', 'destination', 'departure_city', 'start_date', 'end_date',
-            'reimbursement_date', 'transport_kind', 'allowance_standard', 'allowance_total',
+            'reimbursement_date', 'local_trip', 'local_vehicle', 'transport_kind', 'allowance_standard', 'allowance_total',
             'allowance_adjusted', 'allowance_mode',
             'lodging_adjusted', 'lodging_reimbursement', 'special_trip', 'special_events', 'detected_special_events',
             'special_reason', 'special_dates_confirmed',
         )
         defaults = empty_case()
         case = {key: deepcopy(self.case.get(key, defaults[key])) for key in basic_keys}
+        if case['local_trip'] and not case.get('allowance_adjusted'):
+            case['allowance_standard'] = str(int(local_allowance_rate(case['local_vehicle'])))
         case.update(lodging=lodging, traffic=f'{traffic:.2f}', expense=f'{traffic + money(lodging.get("actual_amount", 0)):.2f}')
         try:
             days = (date.fromisoformat(str(case['end_date'])) - date.fromisoformat(str(case['start_date']))).days + 1
@@ -190,7 +203,7 @@ class DesktopController:
         return notice
 
     def patch_form(self, values):
-        strings = {'department', 'contact', 'reason', 'reimbursement_date', 'destination', 'departure_city',
+        strings = {'local_vehicle', 'department', 'contact', 'reason', 'reimbursement_date', 'destination', 'departure_city',
                    'special_reason', 'start_date', 'end_date', 'allowance_standard',
                    'allowance_total', 'allowance_mode', 'lodging_reimbursement'}
         flags = {'special_trip', 'special_dates_confirmed', 'allowance_adjusted', 'lodging_adjusted'}
@@ -218,14 +231,17 @@ class DesktopController:
             raise ValueError('请选择补助计算方式：每日每人补助或补助总额（二选一）。')
         if all(str(values.get(key, '')).strip() for key in ('allowance_standard', 'allowance_total')):
             raise ValueError('每日每人补助与补助总额仅可填写一项。')
+        if updated.get('local_trip') and updated['local_vehicle'] != self.case.get('local_vehicle', 'none'):
+            updated['allowance_adjusted'] = False
+        default_rate = str(int(local_allowance_rate(updated.get('local_vehicle', 'none')))) if updated.get('local_trip') else '180'
         if not updated['allowance_adjusted']:
-            updated.update(allowance_mode='daily', allowance_standard='180', allowance_total='')
+            updated.update(allowance_mode='daily', allowance_standard=default_rate, allowance_total='')
         elif updated['allowance_mode'] == 'total':
             updated['allowance_standard'] = ''
         else:
             updated['allowance_total'] = ''
             if self.case['allowance_mode'] != 'daily' and 'allowance_standard' not in values:
-                updated['allowance_standard'] = '180'
+                updated['allowance_standard'] = default_rate
         if 'lodging_adjusted' not in values and 'lodging_reimbursement' in values and updated['lodging_reimbursement']:
             updated['lodging_adjusted'] = True
         if not updated['lodging_adjusted']:
@@ -235,6 +251,8 @@ class DesktopController:
         if 'destination' in values and updated['destination'] != self.case.get('destination', ''):
             updated['manual_trip_fields'] = sorted(set(updated['manual_trip_fields']) | {'destination'})
             updated['self_drive_destination_source'] = 'user'
+        if updated.get('local_trip') and 'start_date' in values and 'end_date' not in values:
+            updated['end_date'] = updated['start_date']
         if dates_changed:
             updated['special_dates_confirmed'] = False
             updated['manual_trip_fields'] = sorted(set(updated.get('manual_trip_fields', [])) | {'start_date', 'end_date'})
@@ -268,18 +286,46 @@ class DesktopController:
             self.pending[category] = [p for index, p in enumerate(paths) if f'{category}:{index}' not in selected]
         self.invalidate()
 
+    def local_trip(self, names, vehicle='none'):
+        travellers = list(dict.fromkeys(names.replace('、', ' ').replace('，', ' ').replace(',', ' ').split()))
+        if not travellers:
+            raise ValueError('请填写全部出差人姓名。')
+        rate = local_allowance_rate(vehicle)
+        if not self.case.get('local_trip'):
+            day = self.case.get('start_date') or date.today().isoformat()
+            self.case.update(local_trip=True, start_date=day, end_date=day,
+                destination='本市', departure_city='本市',
+                transport_kind='local', journeys=[], special_dates_confirmed=False, manual_trip_fields=[],
+                allowance_adjusted=False)
+        if vehicle != self.case.get('local_vehicle') or not self.case.get('allowance_adjusted'):
+            self.case.update(allowance_standard=str(int(rate)), allowance_adjusted=False,
+                             allowance_mode='daily', allowance_total='')
+        self.case['local_vehicle'] = vehicle
+        self.case['travellers'] = travellers
+        self.invalidate()
+
+    def clear_local(self):
+        if self.case.get('local_trip'):
+            defaults = empty_case()
+            for key in ('local_trip', 'local_vehicle', 'transport_kind', 'travellers', 'journeys', 'manual_trip_fields',
+                        'start_date', 'end_date', 'destination', 'allowance_standard', 'departure_city',
+                        'allowance_mode', 'allowance_adjusted', 'allowance_total'):
+                self.case[key] = defaults[key]
+            self.invalidate()
+
     def self_drive(self, names):
         if self.pending['transport_ticket'] or any(r['category'] in {'transport_ticket', 'air_ticket', 'train_ticket'} for r in self.case.get('source_files', [])):
             raise ValueError('已有交通票据；如需改为驾车，请重新填报。')
         travellers = list(dict.fromkeys(names.replace('，', ' ').replace(',', ' ').split()))
         if not travellers:
             raise ValueError('请填写全部同行人姓名。')
+        self.clear_local()
         self.case.update(travellers=travellers, transport_kind='self_drive',
             transport_records=[], journeys=[])
         self.invalidate()
 
     def recognize(self):
-        if not any(self.pending.values()) and not self.case.get('source_files') and self.case['transport_kind'] != 'self_drive':
+        if not any(self.pending.values()) and not self.case.get('source_files') and self.case['transport_kind'] not in {'self_drive', 'local'}:
             raise ValueError('请先添加本次差旅材料。')
         updated = process_uploaded_materials(deepcopy(self.case), {k: list(v) for k, v in self.pending.items()})
         self.case = updated
@@ -361,6 +407,8 @@ class DesktopController:
         if not isinstance(values, dict) or set(values) != {'travellers', 'destination', 'start_date', 'end_date'}:
             raise ValueError('请填写完整行程。')
         start, end = (date.fromisoformat(str(values[k])) for k in ('start_date', 'end_date'))
+        if self.case.get('local_trip') and start != end:
+            raise ValueError('市内出差仅限当天。')
         if end < start:
             raise ValueError('返回日期不能早于出发日期。')
         names = list(dict.fromkeys(str(values['travellers']).replace('，', ' ').replace(',', ' ').split()))
@@ -479,7 +527,7 @@ class DesktopApi:
         allowed = {'state', 'patch', 'choose', 'remove', 'self_drive', 'clear_drive', 'recognize',
             'stage', 'confirm', 'edit_document', 'edit_trip', 'generate',
             'open_source', 'output', 'restart', 'window', 'check_update', 'open_update_download'}
-        allowed.add('reorder_materials')
+        allowed.update({'reorder_materials', 'local_trip', 'clear_local'})
         allowed.update({'save_draft', 'resume_draft', 'remember_field', 'forget_field'})
         if action not in allowed or not isinstance(payload or {}, dict):
             return {'ok': False, 'message': '不支持的操作。'}
@@ -522,6 +570,10 @@ class DesktopApi:
                         c.invalidate()
             elif action == 'remove':
                 c.remove(payload.get('ids', []))
+            elif action == 'local_trip':
+                c.local_trip(str(payload.get('names', '')), payload.get('local_vehicle', 'none'))
+            elif action == 'clear_local':
+                c.clear_local()
             elif action == 'self_drive':
                 c.self_drive(str(payload.get('names', '')))
             elif action == 'clear_drive':

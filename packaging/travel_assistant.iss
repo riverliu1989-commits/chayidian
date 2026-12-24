@@ -2,10 +2,10 @@
   #define AppName "差1点"
 #endif
 #ifndef AppVersion
-  #define AppVersion "V1.3.5"
+  #define AppVersion "V1.3.8"
 #endif
 #ifndef AppDisplayVersion
-  #define AppDisplayVersion "V1.3.5"
+  #define AppDisplayVersion "V1.3.8"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\dist\windows\差一点"
@@ -17,7 +17,7 @@
   #define IconFile "..\app\assets\travel_assistant_v12.ico"
 #endif
 #ifndef AppVersionNumeric
-  #define AppVersionNumeric "1.3.5.0"
+  #define AppVersionNumeric "1.3.8.0"
 #endif
 
 [Setup]
@@ -65,9 +65,11 @@ Name: "desktopicon"; Description: "在桌面创建“{#AppName}”快捷方式";
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\docs\差1点_使用说明与安全承诺.pdf"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\差一点.exe"; WorkingDir: "{app}"
+Name: "{autoprograms}\{#AppName}使用说明与安全承诺"; Filename: "{app}\差1点_使用说明与安全承诺.pdf"; WorkingDir: "{app}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\差一点.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [InstallDelete]

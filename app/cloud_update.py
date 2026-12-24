@@ -1,9 +1,11 @@
 """Check the product's signed release list on request."""
 from __future__ import annotations
 
+import ctypes
 import json
 import re
 import ssl
+import sys
 import time
 from http.client import HTTPException
 from urllib.error import HTTPError
@@ -17,6 +19,21 @@ from app.version import APP_VERSION, LEGACY_APP_NAME
 RELEASE_URL = "https://fcstudio-chailv-updates-1349434946.cos.ap-guangzhou.myqcloud.com/releases/chayidian"
 LEGACY_VERSION = "1.3.0"
 REQUEST_TIMEOUT = 10
+_APPMODEL_ERROR_NO_PACKAGE = 15700
+_ERROR_INSUFFICIENT_BUFFER = 122
+
+
+def is_msix_packaged() -> bool:
+    """Return True when running inside a Microsoft Store / MSIX package."""
+    if sys.platform != "win32":
+        return False
+    try:
+        kernel32 = ctypes.windll.kernel32
+        length = ctypes.c_uint32(0)
+        rc = int(kernel32.GetCurrentPackageFullName(ctypes.byref(length), None))
+        return rc in (0, _ERROR_INSUFFICIENT_BUFFER)
+    except Exception:
+        return False
 
 
 class UpdateCheckError(ValueError):
@@ -87,6 +104,9 @@ def _confirm_legacy_release() -> None:
 
 
 def check_for_update() -> dict | None:
+    if is_msix_packaged():
+        # Microsoft Store manages updates for MSIX-packaged installs.
+        return None
     try:
         try:
             content = _fetch_manifest()

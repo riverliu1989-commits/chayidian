@@ -66,7 +66,7 @@ def partial_claim(case, allowance):
             "departure_place": case.get("departure_city", ""),
             "arrival_place": case.get("destination", ""),
             "person_count": len(names) or "",
-            "vehicle": {"self_drive": "驾车", "plane": "飞机", "train": "火车", "mixed": "飞机、火车"}.get(kind, ""),
+            "vehicle": {"local": "公车" if case.get("local_vehicle") == "official" else "市内", "self_drive": "驾车", "plane": "飞机", "train": "火车", "mixed": "飞机、火车"}.get(kind, ""),
             "traffic_amount": "",
         })
     for index, row in enumerate(rows):

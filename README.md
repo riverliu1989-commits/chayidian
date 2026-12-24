@@ -89,6 +89,7 @@ python -B -X utf8 packaging/sign_update_manifest.py
 - **Privacy:** Documents and reimbursement data stay on the device. The app contacts the release server at startup and when you request an update check. See [PRIVACY.md](PRIVACY.md).
 - **License:** [Apache License 2.0](LICENSE). All releases are free to download from GitHub Releases.
 
-## Code Signing
+## Distribution & Verification
 
-Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) for our signing policy and build provenance.
+- **Microsoft Store (MSIX):** Official Store packages are automatically signed by Microsoft upon certification.
+- **Standalone Installer (`.exe`):** Built transparently via GitHub Actions from tagged commits with published SHA-256 digests. See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) for our build provenance and signing roadmap.

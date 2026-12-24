@@ -409,6 +409,9 @@ def _prepare_values(
         "BA9": "( )",
         "AF16": f"¥{totals.reimbursement_total:,.2f}",
     }
+    if data.get("use_person_days"):
+        # The first row holds the sum across travellers, independent of leg occupancy.
+        values["W7"] = "人天"
     formulas: dict[str, tuple[str, Decimal]] = {}
     for row, item in zip(line_rows, prepared_lines, strict=False):
         line = item["source"]
