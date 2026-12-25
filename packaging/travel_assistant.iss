@@ -2,10 +2,10 @@
   #define AppName "差1点"
 #endif
 #ifndef AppVersion
-  #define AppVersion "V1.3.9"
+  #define AppVersion "V1.3.10"
 #endif
 #ifndef AppDisplayVersion
-  #define AppDisplayVersion "V1.3.9"
+  #define AppDisplayVersion "V1.3.10"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\dist\windows\差一点"
@@ -17,7 +17,7 @@
   #define IconFile "..\app\assets\travel_assistant_v12.ico"
 #endif
 #ifndef AppVersionNumeric
-  #define AppVersionNumeric "1.3.9.0"
+  #define AppVersionNumeric "1.3.10.0"
 #endif
 
 [Setup]

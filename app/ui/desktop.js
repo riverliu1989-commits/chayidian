@@ -366,24 +366,44 @@ function queryUpdate() {
   return updateRequest;
 }
 
-async function showUpdate({version,notes}) {
-  await showModal('发现新版本',
-    `<p>当前版本：${h(state.version)}\n新版本：V${h(version)}${notes?'\n'+h(notes):''}\n\n下载后，请打开新版安装包完成安装。</p>`,
-    {confirm:'下载新版',onSubmit:()=>call('open_update_download',{}, {render:false})});
+async function showUpdate(update) {
+  if (!update) return;
+  if (update.remote) {
+    const sizeText = update.size ? `（约 ${Math.max(1, Math.ceil(update.size / (1024 * 1024)))} MB）` : '';
+    const yes = await showModal('发现新版本',
+      `<p>当前版本：${h(state.version)}\n新版本：V${h(update.version)}${h(sizeText)}${update.notes?'\n'+h(update.notes):''}\n\n是否直接在软件内下载新版安装包？下载并校验完成后会再次询问是否安装。</p>`,
+      {confirm:'下载新版'});
+    if (yes) {
+      const reply = await call('download_update', {}, {busy:'正在下载并核对新版安装包…', render:false});
+      await showUpdate(reply.update);
+    }
+  } else {
+    const yes = await showModal('新版安装包已核验',
+      `<p>更新版本：V${h(update.version)}${update.notes?'\n'+h(update.notes):''}\n\n文件完整性及发布签名已核验。\n\n安装会关闭当前窗口，未完成的填报不会保留。已生成文件保留。</p>`,
+      {confirm:'关闭并安装'});
+    if (yes) await call('install_update', {confirmed:true}, {render:false});
+  }
 }
 
 async function checkStartupUpdate() {
   if (manualUpdateRequested) return;
+  let update;
   try {
-    const {update} = await queryUpdate();
-    if (!update) return;
-    while (!manualUpdateRequested &&
-      (modalResolver || workRunning || document.activeElement?.matches('input,textarea,select'))) {
-      await new Promise(resolve => setTimeout(resolve, 1000));
-    }
-    if (!manualUpdateRequested) await showUpdate(update);
+    ({update} = await queryUpdate());
   } catch (_) {
     // Automatic checks stay silent if the release service is unavailable.
+    return;
+  }
+  if (!update) return;
+  while (!manualUpdateRequested &&
+    (modalResolver || workRunning || document.activeElement?.matches('input,textarea,select'))) {
+    await new Promise(resolve => setTimeout(resolve, 1000));
+  }
+  if (manualUpdateRequested) return;
+  try {
+    await showUpdate(update);
+  } catch (error) {
+    await alertMessage(error.message, '更新未完成');
   }
 }
 

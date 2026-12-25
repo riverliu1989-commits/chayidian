@@ -59,7 +59,15 @@ def render_whitelist_submission(
 ) -> str:
     """Render 360 + Microsoft WDSI + Huorong ready-to-paste submission form."""
     repo = repo_url.rstrip("/")
-    sign_note = signer_subject or "SignPath Foundation (Authenticode)"
+    is_signed = signer_status == "Valid"
+    if is_signed:
+        sign_note = signer_subject or "有效 Authenticode 代码签名"
+        wdsi_signing_desc = "Authenticode-signed"
+        cn_pkg_label = "签名安装包"
+    else:
+        sign_note = "尚未进行 Authenticode 代码签名（当前提供开源仓库、GitHub Actions 透明构建与 MD5/SHA-256 校验）"
+        wdsi_signing_desc = "unsigned (no Authenticode certificate yet; open-source build with SHA-256 checksum)"
+        cn_pkg_label = "安装包"
     if isinstance(inner_info, dict):
         inner_sig = inner_info.get("signature") or {}
         inner_line = (
@@ -86,9 +94,11 @@ def render_whitelist_submission(
         f"【1】Microsoft Defender / SmartScreen（https://www.microsoft.com/en-us/wdsi/filesubmission）\n"
         f"身份选：Software developer | 产品选：Microsoft Defender SmartScreen\n"
         f"------------------------------------------------------------\n"
-        f"Submitting our open-source (Apache-2.0), Authenticode-signed Windows desktop installer "
+        f"Submitting our open-source (Apache-2.0), {wdsi_signing_desc} Windows desktop installer "
         f'"{setup_name}" (Chayidian v{version}) for proactive SmartScreen reputation and false-positive verification.\n\n'
-        f"Repository & transparent GitHub Actions build logs:\n"
+        f"Authenticode status: {signer_status}"
+        + (f" ({signer_subject})\n" if is_signed and signer_subject else "\n")
+        + f"Repository & transparent GitHub Actions build logs:\n"
         f"{repo}\n\n"
         f"MD5: {md5}\n"
         f"SHA-256: {sha256}\n"
@@ -100,7 +110,8 @@ def render_whitelist_submission(
         f"RapidOCR (ONNX Runtime) models to generate editable Excel claim sheets and print-ready PDFs.\n"
         f"- Zero telemetry, zero document upload, no persistence/background service. Only performs a "
         f"read-only HTTPS GET check against a static Ed25519-signed version manifest (latest.json) "
-        f"on Tencent Cloud COS when checking for updates.\n\n"
+        f"on Tencent Cloud COS when checking for updates, and downloads the installer over HTTPS "
+        f"(TLS 1.2+, redirects disabled) inside the app only after explicit user confirmation.\n\n"
         f"------------------------------------------------------------\n"
         f"【2】360 安全认证 / 误报申诉（https://open.soft.360.cn/report.php | https://fuwu.360.cn/shensu/putong）\n"
         f"    火绒安全论坛（https://bbs.huorong.cn/forum-59-1.html）| 腾讯电脑管家误报申诉\n"
@@ -117,8 +128,8 @@ def render_whitelist_submission(
         f"技术架构与安全行为说明：\n"
         f"1. 本软件为面向企事业单位日常差旅报销材料整理的免费开源桌面工具，采用 Python 3.13 + PyInstaller + Inno Setup 6 标准打包，未使用任何加壳/混淆/UPX 压缩（Inno Setup 已显式配置 SolidCompression=no、PrivilegesRequired=lowest 普通用户权限安装）。\n"
         f"2. 安装包内置离线 RapidOCR（ONNX Runtime）文字识别模型，确保用户票据 100% 在本机离线解析，绝不上传任何用户文档或隐私数据。\n"
-        f"3. 网络行为说明：程序无后台驻留服务、无开机自启、无注册表敏感项篡改；唯一网络请求为启动后或用户点击「检查更新」时，通过标准 HTTPS 只读拉取腾讯云 COS 静态存储桶上的 Ed25519 签名版本清单（latest.json），不含任何用户数据上传。\n"
-        f"恳请安全中心审核并将本签名安装包及主程序纳入安全白名单，避免误报影响办公用户正常使用，感谢！\n"
+        f"3. 网络行为说明：程序无后台驻留服务、无开机自启、无注册表敏感项篡改；仅在启动后或用户点击「检查更新」时，通过标准 HTTPS 只读拉取腾讯云 COS 静态存储桶上的 Ed25519 签名版本清单（latest.json），并在用户确认后于软件内下载校验安装包，不含任何用户数据上传。\n"
+        f"恳请安全中心审核并将本{cn_pkg_label}及主程序纳入安全白名单，避免误报影响办公用户正常使用，感谢！\n"
     )
 
 

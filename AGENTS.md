@@ -20,7 +20,7 @@ Do not change the travel claim template, its fixed bilingual text, layout, or st
    - `app/diagnostics.py` must redact the user's home directory (`%USERPROFILE%`) before writing local diagnostic JSON files.
 5. **Network & Update Verification Transparency**:
    - Document parsing, RapidOCR inference, and Excel/PDF generation run 100% locally offline. The WebView2 UI enforces `default-src 'none'; connect-src 'none'`.
-   - `app/cloud_update.py` enforces `https://`, `TLSv1_2+`, disabled HTTP redirects, and Ed25519 signature verification (`app/update_signing.py`). Never describe the application as making "zero network connections" in signing policies or store descriptions; always state accurately that update checks perform a read-only HTTPS GET for the signed `latest.json` manifest without sending user data.
+   - `app/cloud_update.py` and `app/software_update.py` enforce `https://`, `TLSv1_2+`, disabled HTTP redirects, exact release host/path validation, anti-rollback state checks, Ed25519 signature verification (`app/update_signing.py`), and PE metadata / SHA-256 verification before user-confirmed installation. Never describe the application as making "zero network connections" in signing policies or store descriptions; always state accurately that update checks perform a read-only HTTPS GET for the signed `latest.json` manifest (and in-app download upon user confirmation) without sending user data.
    - Keep `LEGACY_APP_NAME` (`差一点`) in the COS update channel filename and `payload.product_name` so existing clients upgrade cleanly.
 6. **Antivirus-Friendly Packaging**:
    - Keep PyInstaller `upx=False`, Inno Setup `SolidCompression=no`, and `PrivilegesRequired=lowest`. Do not add obfuscators, packers, auto-start hooks, or unnecessary elevation.

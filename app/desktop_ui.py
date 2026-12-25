@@ -507,32 +507,85 @@ class DesktopApi:
         self._allow_close = False
         self._maximized = False
         self._update = None
+        self._update_lock = threading.Lock()
 
     def _check_update(self):
         from app.cloud_update import UpdateCheckError, check_for_update
+        from app.software_update import find_staged_update
 
         # Network checks do not use the reimbursement controller or its busy flag.
-        self._update = None
+        update_root = USER_DATA_ROOT / 'updates'
+        with self._update_lock:
+            self._update = None
         try:
-            self._update = check_for_update()
+            envelope = check_for_update(update_root=update_root)
         except UpdateCheckError as error:
             return {'ok': False, 'message': str(error)}
-        if self._update is None:
+        if envelope is None:
             return {'ok': True, 'message': '当前没有可用的新版本。'}
-        release = self._update['payload']
-        return {'ok': True, 'update': {'remote': True, 'version': release['version'], 'notes': release['notes']}}
+        release = envelope['payload']
+        staged = find_staged_update(update_root, envelope)
+        if staged is not None:
+            with self._update_lock:
+                self._update = staged
+            return {
+                'ok': True,
+                'update': {
+                    'remote': False,
+                    'version': staged.version,
+                    'notes': release.get('notes', ''),
+                },
+            }
+        with self._update_lock:
+            self._update = envelope
+        return {
+            'ok': True,
+            'update': {
+                'remote': True,
+                'version': release['version'],
+                'notes': release.get('notes', ''),
+                'size': release.get('size', 0),
+            },
+        }
+
+    def _download_update(self):
+        from app.cloud_update import UpdateCheckError, download_update_package, is_msix_packaged
+
+        if is_msix_packaged():
+            return {'ok': False, 'message': '微软商店版由 Microsoft Store 自动管理更新。'}
+        with self._update_lock:
+            envelope = self._update
+        if not isinstance(envelope, dict):
+            return {'ok': False, 'message': '请先检查更新。'}
+        try:
+            package = download_update_package(envelope, USER_DATA_ROOT / 'updates')
+        except UpdateCheckError as error:
+            return {'ok': False, 'message': str(error)}
+        with self._update_lock:
+            self._update = package
+        return {
+            'ok': True,
+            'update': {
+                'remote': False,
+                'version': package.version,
+                'notes': envelope.get('payload', {}).get('notes', ''),
+            },
+        }
 
     def dispatch(self, action, payload=None):
         c = self._controller
         allowed = {'state', 'patch', 'choose', 'remove', 'self_drive', 'clear_drive', 'recognize',
             'stage', 'confirm', 'edit_document', 'edit_trip', 'generate',
-            'open_source', 'output', 'restart', 'window', 'check_update', 'open_update_download'}
+            'open_source', 'output', 'restart', 'window', 'check_update', 'download_update',
+            'install_update'}
         allowed.update({'reorder_materials', 'local_trip', 'clear_local'})
         allowed.update({'save_draft', 'resume_draft', 'remember_field', 'forget_field'})
         if action not in allowed or not isinstance(payload or {}, dict):
             return {'ok': False, 'message': '不支持的操作。'}
         if action == 'check_update':
             return self._check_update()
+        if action == 'download_update':
+            return self._download_update()
         payload = payload or {}
         with c.lock:
             if c.busy:
@@ -614,16 +667,19 @@ class DesktopApi:
                     os.startfile(path, 'print' if printing else 'open')
                 except OSError as error:
                     raise ValueError('系统默认程序未能打开或打印，请检查 PDF 阅读器，或打开输出文件夹。') from error
-            elif action == 'open_update_download':
-                from app.cloud_update import verified_download_url
+            elif action == 'install_update':
+                from app.cloud_update import is_msix_packaged
+                from app.software_update import UpdatePackage, launch_update_installer
 
-                update = self._update
-                if update is None:
-                    raise ValueError('请先检查更新。')
-                try:
-                    os.startfile(verified_download_url(update))
-                except OSError as error:
-                    raise ValueError('无法打开新版安装包下载地址，请检查默认浏览器。') from error
+                if is_msix_packaged():
+                    raise ValueError('微软商店版由 Microsoft Store 自动管理更新。')
+                with self._update_lock:
+                    update = self._update
+                if payload.get('confirmed') is not True or not isinstance(update, UpdatePackage):
+                    raise ValueError('请先下载并确认安装包。')
+                launch_update_installer(update)
+                self._allow_close = True
+                self._window.destroy()
             elif action == 'restart':
                 if has_case_progress(c.case, c.pending, c.result) and payload.get('confirmed') is not True:
                     raise ValueError('请确认清空当前填报。已生成文件会保留。')
